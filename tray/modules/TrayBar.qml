@@ -271,12 +271,17 @@ Variants {
                     : (barWin.edge === "top" ? (winY + plate.y + plate.height) : (winY + plate.y)));
             const ax = winX + pt.x;
             const ay = winY + pt.y;
+            const rawSpan = item ? (barWin.isVertical ? item.height : item.width) : ThemeState.sc(38);
+            const iconSpan = (item === plate)
+                ? ThemeState.sc(30)
+                : Math.max(ThemeState.sc(24), Math.min(ThemeState.sc(56), rawSpan));
             return {
                 edge: barWin.edge,
                 x: ax,
                 y: ay,
                 rim: rim,
                 along: barWin.isVertical ? ay : ax,
+                iconSpan: iconSpan,
                 barStart: barWin.isVertical ? (winY + plate.y) : (winX + plate.x),
                 barSpan: barWin.isVertical ? plate.height : plate.width,
                 barRadius: plate.radius

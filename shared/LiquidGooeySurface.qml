@@ -94,9 +94,10 @@ Item {
     readonly property real effBarThick: Math.max(16, barThickness)
     readonly property real effBarRadius: Math.min(effBarThick * 0.5, Math.max(2, barRadius))
     readonly property real posNeckR: Math.max(0.0, neckRadius)
+    // Allow anchors dead-center on top/bottom/left/right end icons (e.g. top-right 9-dot Launcher at barStart + 32px!)
     readonly property real endCapMargin: Math.min(
         resolvedBarSpan * 0.45,
-        effBarRadius * 0.82 + Math.max(4.0, posNeckR * 0.50)
+        Math.max(effBarRadius * 0.68, effBarRadius * 0.52 + posNeckR * 0.42)
     )
     readonly property real barAlongMin: barStart + endCapMargin
     readonly property real barAlongMax: Math.max(barAlongMin, barStart + resolvedBarSpan - endCapMargin)
@@ -246,7 +247,7 @@ Item {
             property vector4d uRadii: Qt.vector4d(
                 root.safeRadius,
                 root.effBarRadius,
-                Math.max(-5.5, root.neckRadius),
+                Math.max(0.0, root.neckRadius),
                 root.edgeCode
             )
             property vector4d uExtra: Qt.vector4d(

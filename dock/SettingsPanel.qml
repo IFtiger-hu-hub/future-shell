@@ -1029,11 +1029,11 @@ Item {
             Section {
                 title: "弹窗与启动"
                 ChoiceRow {
-                    title: "融球过渡手感"
-                    subtitle: "所有菜单、预览、启动器与设置统一使用一体 GPU 液态融球"
+                    title: "流体过渡手感"
+                    subtitle: "连桥宽度随源图标自适应，全程保持一体液态弯月面连接"
                     stacked: true
-                    keys: ["smooth", "snappy", "bouncy"]
-                    labels: ["柔和液态", "灵动紧致", "Q弹果冻"]
+                    keys: ["smooth", "honey", "bouncy"]
+                    labels: ["舒缓Q弹", "慢流凝脂", "灵动果冻"]
                     currentValue: Config.morphFeel
                     onPicked: next => Config.set("morphFeel", next)
                 }

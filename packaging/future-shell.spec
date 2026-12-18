@@ -2,7 +2,7 @@
 
 Name:           future-shell
 Version:        %{?pkg_version}%{!?pkg_version:1.0.0}
-Release:        %{?pkg_release}%{!?pkg_release:3}%{?dist}
+Release:        %{?pkg_release}%{!?pkg_release:4}%{?dist}
 Summary:        Unified single-process Quickshell dockbar and MD3 desktop shell for KDE Plasma Wayland
 License:        MIT
 URL:            https://github.com/IFtiger-hu-hub/future-shell
@@ -164,6 +164,9 @@ fi
 %{_datadir}/icons/hicolor/scalable/apps/future-shell.svg
 
 %changelog
+* Fri Dec 18 2026 Future Shell Maintainers - 1.0.0-4
+- Permanently-bridged soothing viscous fluid meniscus engine (`FluidPhysics.js`, `meniscus_gooey.frag.qsb` v4): bridge waist & C2 U-cove fillets scale proportionally with the source icon's own width (`iconSpan`), full tangential end-cap meniscus wrap on top/bottom/end icons (e.g. top-right 9-dot Launcher), and synced A/B/C fluid presets (`舒缓Q弹` / `慢流凝脂` / `灵动果冻`) selectable in both Dock Settings and Tray Settings.
+
 * Fri Dec 18 2026 Future Shell Maintainers - 1.0.0-3
 - Refactor fluid split & merge animation (`FluidPhysics.js`, `LiquidGooeySurface.qml`, `meniscus_gooey.frag.qsb` v3, `CellSplitPopup.qml`, `Md3CellSplitHost.qml`): gap-driven Rayleigh-Plateau neck thinning & midpoint pinch-off, bipolar Ricker/teardrop surface-tension recoil, volume-preserving Q-jelly bounce, pre-contact kiss coalescence, zero Wayland unmap frame-swallowing, zero FBO settle pop, unified MD3 surface tokens, and cross-bar popup coordination.
 - Fix legacy `dock.json` auto-migration selector to prefer populated `future-dockbar` configs over empty default files.

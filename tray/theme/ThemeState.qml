@@ -28,6 +28,7 @@ Singleton {
     property bool dnd: false
     property bool nightLight: false
     property real uiScale: 1.0
+    property string morphFeel: "smooth"    // "smooth" (A·舒缓Q弹) | "honey" (B·慢流凝脂) | "bouncy" (C·灵动果冻)
 
     // Runtime display hardware & topology state
     property string primaryScreenName: ""
@@ -415,6 +416,7 @@ Singleton {
     property real popupBarStart: 0
     property real popupBarSpan: 0
     property real popupBarRadius: 26
+    property real popupIconSpan: 38
 
     readonly property bool isLight: mode === "light"
     readonly property bool useBlur: surfaceStyle === "glass"
@@ -468,6 +470,7 @@ Singleton {
             popupAnchorAlong = -1;
             popupBarStart = 0;
             popupBarSpan = 0;
+            popupIconSpan = sc(38);
             return;
         }
         popupAnchorEdge = anchor.edge || fallbackEdge;
@@ -476,6 +479,7 @@ Singleton {
         popupBarStart = (anchor.barStart !== undefined) ? anchor.barStart : 0;
         popupBarSpan = (anchor.barSpan !== undefined) ? anchor.barSpan : 0;
         popupBarRadius = (anchor.barRadius !== undefined) ? anchor.barRadius : 26;
+        popupIconSpan = (anchor.iconSpan !== undefined && anchor.iconSpan > 0) ? anchor.iconSpan : sc(38);
     }
 
     function togglePopup(name, screenName, anchor) {
@@ -595,10 +599,14 @@ Singleton {
     }
 
     function setSetting(key, value) {
+        if (key === "morphFeel")
+            value = (value === "honey" || value === "bouncy") ? value : "smooth";
         if (root[key] === value)
             return;
         root[key] = value;
         saveState();
+        if (key === "morphFeel")
+            ShellBridge.broadcastMorphFeel(value);
     }
 
     function extractSeedFromWallpaper() {
@@ -651,7 +659,8 @@ Singleton {
             barFullscreenInhibit: root.barFullscreenInhibit,
             dnd: root.dnd,
             nightLight: root.nightLight,
-            uiScale: root.uiScale
+            uiScale: root.uiScale,
+            morphFeel: root.morphFeel
         }, null, 2);
         saveProc.command = [
             "sh", "-c",
@@ -706,6 +715,8 @@ Singleton {
                 nightLight = d.nightLight;
             if (typeof d.uiScale === "number" && isFinite(d.uiScale))
                 uiScale = Math.round(Math.max(0.75, Math.min(1.35, d.uiScale)) * 20) / 20;
+            if (d.morphFeel === "smooth" || d.morphFeel === "honey" || d.morphFeel === "bouncy")
+                morphFeel = d.morphFeel;
         } catch (e) {}
         _suppressSave = false;
     }
@@ -735,6 +746,16 @@ Singleton {
     }
 
     Component.onCompleted: initTimer.start()
+
+    Connections {
+        target: ShellBridge
+        function onMorphFeelChangedExternally(feel) {
+            if ((feel === "smooth" || feel === "honey" || feel === "bouncy") && root.morphFeel !== feel) {
+                root.morphFeel = feel;
+                root.saveState();
+            }
+        }
+    }
 
     Timer {
         id: initTimer

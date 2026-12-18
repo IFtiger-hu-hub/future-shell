@@ -1400,6 +1400,14 @@ PanelWindow {
             ? (plateTop + plateH * 0.5)
             : (plateLeft + plateW * 0.5);
         let along = fallbackAlong;
+        let iconSpan = dock.iconSize;
+        if (item === dockMenuAnchor) {
+            iconSpan = Math.max(24, Math.round(dock.iconSize * 0.76));
+        } else if (item && item.baseIconSize > 0) {
+            iconSpan = item.baseIconSize;
+        } else if (item && item.visible && item.width >= 8 && item.height >= 8) {
+            iconSpan = Math.min(dock.iconSize * 1.4, vertical ? item.height : item.width);
+        }
         if (item && item.visible && item.width >= 1 && item.height >= 1) {
             const p = liveAnchorPoint(item);
             const v = vertical ? p.y : p.x;
@@ -1412,6 +1420,7 @@ PanelWindow {
             edge: dock.edge,
             along: along,
             rim: -1,
+            iconSpan: iconSpan,
             barStart: vertical ? plateTop : plateLeft,
             barSpan: vertical ? plateH : plateW,
             barThickness: plateHeight,

@@ -192,6 +192,72 @@ Item {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                spacing: ThemeState.sc(8)
+
+                                RowLayout {
+                                    spacing: ThemeState.sc(5)
+                                    Md3Icon { name: "water_drop"; size: ThemeState.sc(15); color: ThemeState.m3primary }
+                                    Text {
+                                        text: "流体手感"
+                                        font.family: ThemeState.uiFont
+                                        font.pixelSize: ThemeState.sf(11)
+                                        font.weight: Font.Medium
+                                        color: ThemeState.m3onSurface
+                                    }
+                                }
+
+                                Rectangle {
+                                    Layout.fillWidth: true
+                                    height: ThemeState.sc(30)
+                                    radius: ThemeState.sc(15)
+                                    color: ThemeState.wellInCardBg
+
+                                    RowLayout {
+                                        anchors.fill: parent
+                                        anchors.margins: ThemeState.sc(2)
+                                        spacing: ThemeState.sc(2)
+
+                                        Repeater {
+                                            model: [
+                                                { key: "smooth", label: "舒缓Q弹" },
+                                                { key: "honey",  label: "慢流凝脂" },
+                                                { key: "bouncy", label: "灵动果冻" }
+                                            ]
+                                            delegate: Item {
+                                                required property var modelData
+                                                readonly property bool selected: ThemeState.morphFeel === modelData.key
+                                                Layout.fillWidth: true
+                                                Layout.fillHeight: true
+
+                                                Rectangle {
+                                                    anchors.fill: parent
+                                                    radius: height / 2
+                                                    color: selected ? ThemeState.m3secondaryContainer : "transparent"
+                                                    Behavior on color { ColorAnimation { duration: ThemeState.durFastEffects } }
+                                                }
+
+                                                Text {
+                                                    anchors.centerIn: parent
+                                                    text: modelData.label
+                                                    font.family: ThemeState.uiFont
+                                                    font.pixelSize: ThemeState.sf(10.5)
+                                                    font.weight: selected ? Font.DemiBold : Font.Medium
+                                                    color: selected ? ThemeState.m3onSecondaryContainer : ThemeState.m3onSurfaceVariant
+                                                }
+
+                                                Md3StateLayer {
+                                                    radius: height / 2
+                                                    stateColor: selected ? ThemeState.m3onSecondaryContainer : ThemeState.m3onSurface
+                                                    onClicked: ThemeState.setSetting("morphFeel", modelData.key)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
                                 spacing: ThemeState.sc(7)
 
                                 Repeater {

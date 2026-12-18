@@ -11,6 +11,7 @@ Singleton {
 
     signal launcherRequested(string action, string screenName, string edge, int rimCoord, int alongCoord, int barStart, int barSpan, int barRadius)
     signal shadeRequested(string action, var handles)
+    signal morphFeelChangedExternally(string feel)
 
     function requestLauncherMeta() {
         launcherRequested("meta", "", "", 0, 0, 0, 0, 26);
@@ -39,5 +40,10 @@ Singleton {
 
     function requestShade(action, handles) {
         shadeRequested(String(action || ""), handles || []);
+    }
+
+    function broadcastMorphFeel(feel) {
+        if (feel === "smooth" || feel === "honey" || feel === "bouncy")
+            morphFeelChangedExternally(feel);
     }
 }

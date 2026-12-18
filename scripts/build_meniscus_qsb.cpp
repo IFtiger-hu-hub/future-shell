@@ -14,14 +14,14 @@ typedef struct shaderc_compiler* shaderc_compiler_t;
 typedef struct shaderc_compilation_result* shaderc_compilation_result_t;
 
 // Uniform layout (240 bytes, 100% std140 aligned):
-//   uK           : kBody (meniscus fillet radius onto popup card)
-//   uRecoil      : parent bar surface-tension capillary wave amplitude in px (-4..+8)
+//   uK           : kBody (meniscus fillet radius onto popup card, proportional to source icon width)
+//   uRecoil      : parent bar surface-tension capillary wave amplitude in px
 //   uContentAlpha: inner UI opacity (0..1)
 //   uBoxRect     : (boxX, boxY, boxW, boxH)
 //   uBodyRect    : (bodyCx, bodyCy, bodyHalfW, bodyHalfH)
 //   uBarRect     : (barCx, barCy, barHalfW, barHalfH)
-//   uSocketRect  : (panelTeardropPx, barFillR, barFillG, barFillB)
-//   uRadii       : (bodyRadius, barRadius, rNeck, edgeCode)  <-- signed rNeck: >0 attached, 0->-5 Rayleigh-Plateau pinch-off!
+//   uSocketRect  : (panelCushionPx, barFillR, barFillG, barFillB)
+//   uRadii       : (bodyRadius, barRadius, rNeck, edgeCode)  <-- permanent icon-proportional rNeck > 0!
 //   uExtra       : (rimCoord, ancBarAlong, ancPanelAlong, isGlass)
 //   uFillColor   : popup fill RGBA
 //   uBorderColor : rim border RGBA
@@ -49,7 +49,7 @@ float sminCubic(float a, float b, float k) {
     return min(a, b) - h * h * h * k * (1.0 / 6.0);
 }
 
-// Evaluates unified fluid fission & coalescence SDF at host pixel coordinate p.
+// Evaluates permanently-bridged C2 U-cove liquid meniscus field at host pixel coordinate p.
 // Returns vec4(dScene, dBarRaw, frontCoord, dPopupOnly).
 vec4 evalField(vec2 p) {
     float dBarRaw = sdRoundBox(p - ubuf.uBarRect.xy, ubuf.uBarRect.zw, ubuf.uRadii.y);
@@ -72,8 +72,8 @@ vec4 evalField(vec2 p) {
     float barCenterAlong = (edge < 2) ? ubuf.uBarRect.y : ubuf.uBarRect.x;
     float barHalfSpan = (edge < 2) ? ubuf.uBarRect.w : ubuf.uBarRect.z;
     float barR = clamp(ubuf.uRadii.y, 0.0, barHalfThick);
-    // Relaxed flatMargin so end icons (Launcher / Settings / Trash) retain full symmetric C2 coves
-    float flatMargin = (barHalfSpan - barR * 0.70) - abs(pAlong - barCenterAlong);
+    // Allow full tangential C2 coves even on top/bottom/left/right end icons (e.g. top-right 9-dot Launcher)!
+    float flatMargin = (barHalfSpan - barR * 0.45) - abs(pAlong - barCenterAlong);
 
     float bodyAcrossHalf = (edge < 2) ? ubuf.uBodyRect.z : ubuf.uBodyRect.w;
     float bodyCenterAcross = (edge < 2) ? ubuf.uBodyRect.x : ubuf.uBodyRect.y;
@@ -86,57 +86,36 @@ vec4 evalField(vec2 p) {
     float gapNow = (faceCoord - rim) * outSign;
     float uFarNow = (farCoord - rim) * outSign;
 
-    float rNeck = ubuf.uRadii.z;
+    float rNeck = max(0.0, ubuf.uRadii.z);
     float kBody = ubuf.uK;
     float kBar = abs(ubuf.uShadowParams.w);
-    float capGuard = smoothstep(-6.5, max(3.5, kBar * 0.36), flatMargin);
+    float capGuard = smoothstep(-barR * 0.75, 4.0, flatMargin);
 
-    // 1. Volume-conserving Ricker / capillary surface-tension ripple on parent bar rim
+    // Gentle volume-conserving Ricker surface-tension swell / post-close absorption ripple on parent bar rim
     float rec = ubuf.uRecoil;
     if (abs(rec) > 0.008) {
-        float sigma = max(15.0, barHalfThick * 0.86);
+        float sigma = max(16.0, barHalfThick * 0.88);
         float dyNorm = (pAlong - ancBar) / sigma;
         float dy2 = dyNorm * dyNorm;
-        float wavelet = (1.0 - 0.25 * dy2) * exp(-dy2) * capGuard;
+        float wavelet = (1.0 - 0.24 * dy2) * exp(-dy2) * (0.35 + 0.65 * capGuard);
         float barSideMask = smoothstep(-barHalfThick * 0.78, -0.5, frontCoord)
                           * (1.0 - smoothstep(12.0, 30.0, frontCoord));
         dBarMod -= rec * wavelet * barSideMask;
     }
 
-    // 2. Capillary teardrop pull & damped snap-back wave on popup card's bar-facing wall
-    float tear = ubuf.uSocketRect.x;
-    if (abs(tear) > 0.008 && uFarNow > 2.0) {
-        float intoPanel = (edge < 2) ? ((p.x - faceCoord) * outNormal.x) : ((p.y - faceCoord) * outNormal.y);
-        float fadeInto = max(8.0, min(32.0, bodyAcrossHalf * 1.15));
-        float panelFaceMask = 1.0 - smoothstep(2.0, fadeInto, intoPanel);
-        float bodyStart = (edge < 2) ? (ubuf.uBodyRect.y - ubuf.uBodyRect.w) : (ubuf.uBodyRect.x - ubuf.uBodyRect.z);
-        float bodyEnd   = (edge < 2) ? (ubuf.uBodyRect.y + ubuf.uBodyRect.w) : (ubuf.uBodyRect.x + ubuf.uBodyRect.z);
-        float bodySpan  = max(4.0, bodyEnd - bodyStart);
-        float sigmaP    = clamp(bodySpan * 0.22, 14.0, 38.0);
-        float cornerPad = min(16.0, min(ubuf.uRadii.x * 0.72, bodySpan * 0.34));
-        float cornerClear = smoothstep(bodyStart + 1.0, bodyStart + max(2.5, cornerPad), pAlong)
-                          * smoothstep(bodyEnd - 1.0,   bodyEnd - max(2.5, cornerPad),   pAlong);
-        float dpNorm = (pAlong - ancPanel) / sigmaP;
-        float dp2 = dpNorm * dpNorm;
-        float tearWave = (1.0 - 0.18 * dp2) * exp(-dp2) * cornerClear;
-        dBody -= tear * tearWave * panelFaceMask;
-    }
-
     // Once daughter droplet has fully retracted inside parent bar, render pure bar absorption ripple smoothly
-    float bodyFade = smoothstep(-3.5, 3.5, uFarNow);
+    float bodyFade = smoothstep(-3.2, 3.8, uFarNow);
     if (bodyFade <= 0.001) {
         return vec4(dBarMod, dBarRaw, frontCoord, 10000.0);
     }
 
-    // 3. Analytical Rayleigh-Plateau Catenoid Bridge & Pinch-Off Singularity:
-    // As rNeck passes continuously from +12 -> 0 -> -5, sminCubic pinches to 0 at the gap midpoint
-    // FIRST and retracts both conical meniscus tips smoothly back into bar and popup with zero pop!
-    float bridgeAlpha = smoothstep(-5.0, 2.2, rNeck) * bodyFade;
     float dUnion;
     float dPopupOnly;
-    if (bridgeAlpha > 0.001 && kBody > 0.1) {
-        float rootInBar = min(barHalfThick * 0.55, 13.0);
-        float rootInBody = min(bodyAcrossHalf * 0.62, 16.0);
+    if (rNeck > 0.15 && kBody > 0.15) {
+        // Permanent icon-proportional liquid meniscus bridge connecting anchor A (inside bar) to B (inside panel),
+        // wrapping seamlessly onto both straight walls and rounded end-caps (zero gap on top/bottom/end icons!)
+        float rootInBar = min(barHalfThick * 0.56, max(12.0, rNeck * 0.95));
+        float rootInBody = min(bodyAcrossHalf * 0.62, max(14.0, rNeck * 1.10));
         float aAcross = rim - outSign * rootInBar;
         float bOffset = clamp(gapNow + rootInBody, -rootInBar + 1.0, max(-rootInBar + 1.0, uFarNow - 3.0));
         float bAcross = rim + outSign * bOffset;
@@ -144,22 +123,22 @@ vec4 evalField(vec2 p) {
         vec2 ptA = (edge < 2) ? vec2(aAcross, ancBar) : vec2(ancBar, aAcross);
         vec2 ptB = (edge < 2) ? vec2(bAcross, ancPanel) : vec2(ancPanel, bAcross);
         float segDist = sdSegment(p, ptA, ptB);
-        float effNeckR = mix(-5.0, rNeck, bodyFade);
+        float effNeckR = rNeck * bodyFade;
         float dNeck = segDist - effNeckR;
         dNeck = max(dNeck, -frontCoord - barHalfThick * 0.72);
 
-        float kBarEff = max(2.5, kBar * (0.35 + 0.65 * capGuard));
+        float kBarEff = max(4.5, kBar * (0.58 + 0.42 * capGuard));
         float kMax = max(kBody, kBarEff);
-        float neckZone = smoothstep(kMax * 1.25 + max(0.0, effNeckR), 0.0, segDist);
-        float dBodies = sminCubic(dBarMod, dBody, (kBarEff * 0.88) * neckZone * bridgeAlpha);
-        float kBlend = mix(kBarEff, kBody, smoothstep(0.0, max(4.0, gapNow), frontCoord)) * bridgeAlpha;
+        float neckZone = smoothstep(kMax * 1.25 + effNeckR, 0.0, segDist);
+        float dBodies = sminCubic(dBarMod, dBody, (kBarEff * 0.88) * neckZone * bodyFade);
+        float kBlend = mix(kBarEff, kBody, smoothstep(0.0, max(4.0, gapNow), frontCoord)) * bodyFade;
         dUnion = sminCubic(dBodies, dNeck, kBlend);
 
         float dNeckFront = max(dNeck, -frontCoord);
-        dPopupOnly = sminCubic(dBody, dNeckFront, (kBody * 0.72) * bridgeAlpha);
+        dPopupOnly = sminCubic(dBody, dNeckFront, (kBody * 0.72) * bodyFade);
     } else {
         dUnion = min(dBarMod, dBody);
-        dPopupOnly = max(dBody, -frontCoord - 2.0);
+        dPopupOnly = max(dBody, -frontCoord);
     }
 
     return vec4(mix(dBarMod, dUnion, bodyFade), dBarRaw, frontCoord, mix(10000.0, dPopupOnly, bodyFade));
@@ -180,22 +159,17 @@ vec4 shadeMeniscus(vec2 uv, vec4 texSample) {
     float isGlass = ubuf.uExtra.w;
 
     int edge = int(ubuf.uRadii.w + 0.5);
-    float pAlong = (edge < 2) ? p.y : p.x;
     float barHalfThick = max(8.0, min(ubuf.uBarRect.z, ubuf.uBarRect.w));
-    float barCenterAlong = (edge < 2) ? ubuf.uBarRect.y : ubuf.uBarRect.x;
-    float barHalfSpan = (edge < 2) ? ubuf.uBarRect.w : ubuf.uBarRect.z;
-    float barR = clamp(ubuf.uRadii.y, 0.0, barHalfThick);
-    float flatMargin = (barHalfSpan - barR * 0.70) - abs(pAlong - barCenterAlong);
 
-    // Prevent any overlay fill/border from spilling into deep end-cap / inverted-flare spandrels
-    float capFrontGuard = mix(smoothstep(-3.0, -1.2, front), 1.0, smoothstep(-8.5, -2.5, flatMargin));
-    float frontSide = smoothstep(-barHalfThick - 2.0, -barHalfThick + 3.0, front) * capFrontGuard;
+    // Keep clear of the far screen-bezel inverted flares (-barHalfThick) while allowing full
+    // tangential meniscus wrap onto the bar's inner rounded end-caps (e.g. front in [-16, 0])!
+    float frontSide = smoothstep(-barHalfThick * 0.76, -barHalfThick * 0.46, front);
     float protrude = max(0.0, dBar - d);
-    float engage = smoothstep(0.002, 0.12, protrude);
-    float overlapDepth = mix(0.45, (isGlass > 0.5) ? -0.65 : -2.10, engage);
+    float engage = smoothstep(0.002, 0.10, protrude);
+    float overlapDepth = mix(0.45, (isGlass > 0.5) ? -0.65 : -2.20, engage);
     float barMask = smoothstep(overlapDepth - aa, overlapDepth + aa, dBar) * frontSide;
 
-    // Continuous analytical elevation shadow cast by popup card (+ protruding neck while attached)
+    // Continuous analytical elevation shadow cast ONLY by popup card + protruding neck (never parent bar!)
     vec4 outPremul = vec4(0.0);
     float shBlur = ubuf.uShadowParams.z;
     if (shBlur > 0.5 && ubuf.uShadowColor.a > 0.002 && front > 0.2) {
@@ -203,10 +177,7 @@ vec4 shadeMeniscus(vec2 uv, vec4 texSample) {
         if (dSh < shBlur) {
             float shNorm = clamp(1.0 - dSh / shBlur, 0.0, 1.0);
             float shProfile = shNorm * shNorm * shNorm;
-            // Clear parent bar smoothly; once detached (rNeck < -2), allow full floating card shadow!
-            float detachedMix = 1.0 - smoothstep(-4.0, 0.5, ubuf.uRadii.z);
-            float clearDist = mix(9.5, 4.5, detachedMix);
-            float shBarClear = smoothstep(0.2, clearDist, dBar) * smoothstep(0.2, clearDist, front);
+            float shBarClear = smoothstep(0.5, 9.5, dBar) * smoothstep(0.5, 9.0, front);
             float shOutside = smoothstep(-0.8, 0.9, dPx);
             float shA = ubuf.uShadowColor.a * shProfile * shBarClear * shOutside;
             outPremul = vec4(ubuf.uShadowColor.rgb * shA, shA);
@@ -220,7 +191,7 @@ vec4 shadeMeniscus(vec2 uv, vec4 texSample) {
         vec3 surfRgb = mix(ubuf.uSocketRect.yzw, ubuf.uFillColor.rgb, colorT);
         float baseAlpha = ubuf.uFillColor.a;
         if (isGlass > 0.5) {
-            float seamCover = engage * exp(-((dBar + 0.45) * (dBar + 0.45)) / 1.15);
+            float seamCover = engage * exp(-((dBar + 0.45) * (dBar + 0.45)) / 1.20);
             baseAlpha = mix(baseAlpha, min(1.0, baseAlpha + 0.18), seamCover);
         }
         float fa = baseAlpha * fillCov;
@@ -461,6 +432,6 @@ void main() {
     }
     out.write(shader.serialized());
     out.close();
-    qDebug() << "Built meniscus v3 fluid pinch-off shader:" << outPath << "size:" << out.size() << "spv:" << spv.size();
+    qDebug() << "Built meniscus v4 permanent icon-proportional meniscus shader:" << outPath << "size:" << out.size() << "spv:" << spv.size();
     return 0;
 }

@@ -3,6 +3,7 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "../shared"
 
 Singleton {
     id: root
@@ -19,7 +20,7 @@ Singleton {
     property bool hoverMagnify: true
     // sine 正弦波(macOS) · smooth 柔和跟随 · spring 弹性波浪
     property string magnifyStyle: "sine"
-    // Unified single-body GPU liquid metaball transition feel: smooth 柔和液态 · snappy 灵动紧致 · bouncy Q弹果冻
+    // Unified single-body GPU liquid metaball transition feel: smooth 舒缓Q弹 · honey 慢流凝脂 · bouncy 灵动果冻
     property string popupAnim: "cellsplit"
     property string morphFeel: "smooth"
     property bool bounceOnLaunch: true
@@ -684,6 +685,15 @@ Singleton {
             root.setCornerRadius(value);
             return;
         }
+        if (key === "morphFeel") {
+            const norm = (value === "honey" || value === "bouncy") ? value : "smooth";
+            if (root.morphFeel !== norm) {
+                root.morphFeel = norm;
+                saveTimer.restart();
+            }
+            ShellBridge.broadcastMorphFeel(norm);
+            return;
+        }
         if (!root.defaults.hasOwnProperty(key) && key !== "settingsOpen" && key !== "settingsScreen")
             return;
         root[key] = value;
@@ -1110,6 +1120,9 @@ Singleton {
                     root.glassOpacity = Math.max(0.55, Math.min(1.0, Number(root.glassOpacity) || 1.0));
                     if (root.runningMode !== "all" && root.runningMode !== "unpinned-and-grouped" && root.runningMode !== "unpinned")
                         root.runningMode = "unpinned-and-grouped";
+                    if (root.morphFeel !== "smooth" && root.morphFeel !== "honey" && root.morphFeel !== "bouncy")
+                        root.morphFeel = "smooth";
+                    ShellBridge.broadcastMorphFeel(root.morphFeel);
                 }
             } catch (e) {
                 console.warn("future-dock: config parse failed:", e);
@@ -1179,5 +1192,16 @@ Singleton {
     Connections {
         target: Screens
         function onProbeReadyChanged() { root.maybeMigrateDisplayProfile(); }
+    }
+
+    Connections {
+        target: ShellBridge
+        function onMorphFeelChangedExternally(feel) {
+            if ((feel === "smooth" || feel === "honey" || feel === "bouncy") && root.morphFeel !== feel) {
+                root.morphFeel = feel;
+                if (root.ready)
+                    saveTimer.restart();
+            }
+        }
     }
 }
