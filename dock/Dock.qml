@@ -276,6 +276,11 @@ PanelWindow {
     Connections {
         target: DockBus
         function onInvoked(action, target) {
+            if (action === "dismiss-all") {
+                dock.dismissPopups();
+                dock.ipcReveal = false;
+                return;
+            }
             if (!DockBus.targets(target, dock.screenName))
                 return;
             if (action === "launcher") {

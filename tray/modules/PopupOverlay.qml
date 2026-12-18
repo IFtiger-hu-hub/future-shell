@@ -45,7 +45,7 @@ Variants {
             || latchedPopup === "notifications"
             || latchedPopup === "launcher"
 
-        visible: splitHost.alive
+        visible: true
 
         anchors {
             top: true
@@ -61,10 +61,10 @@ Variants {
         color: "transparent"
 
         mask: Region {
-            x: splitHost.visualBounds.x
-            y: splitHost.visualBounds.y
-            width: splitHost.visualBounds.width
-            height: splitHost.visualBounds.height
+            x: overlayWin.isOpen ? splitHost.visualBounds.x : 0
+            y: overlayWin.isOpen ? splitHost.visualBounds.y : 0
+            width: overlayWin.isOpen ? splitHost.visualBounds.width : 0
+            height: overlayWin.isOpen ? splitHost.visualBounds.height : 0
         }
 
         BackgroundEffect.blurRegion: Region {
@@ -106,18 +106,13 @@ Variants {
             if (currentPopup !== "") {
                 idleUnloadTimer.stop();
                 keepAlive = true;
-                const switching = latchedPopup !== "" && latchedPopup !== currentPopup && splitHost.sUnfold >= 0.25;
-                contentCloseAnim.stop();
+                const switching = latchedPopup !== "" && latchedPopup !== currentPopup && splitHost.sUnfold >= 0.22;
                 if (switching) {
-                    // Smooth crossfade during continuous liquid glide between icons
-                    contentEnterAnim.stop();
-                    contentWrap.settle = 1.0;
                     switchFade.restart();
                     splitHost.resetSwitchGrace();
                 } else {
                     switchFade.stop();
                     contentWrap.switchOpacity = 1.0;
-                    contentEnterAnim.restart();
                 }
                 latchedPopup = currentPopup;
                 updateFocusFor(currentPopup, switching);
@@ -125,8 +120,6 @@ Variants {
                 focusPulseTimer.stop();
                 kbFocusMode = WlrKeyboardFocus.None;
                 switchFade.stop();
-                contentEnterAnim.stop();
-                contentCloseAnim.restart();
             }
         }
 
@@ -207,20 +200,8 @@ Variants {
             Item {
                 id: contentWrap
                 anchors.fill: parent
-                property real settle: 1.0
                 property real switchOpacity: 1.0
-                opacity: Math.min(1.0, settle * 1.35) * switchOpacity
-                transform: [
-                    Scale {
-                        origin.x: contentWrap.width * 0.5
-                        origin.y: 0
-                        xScale: 0.94 + 0.06 * contentWrap.settle
-                        yScale: xScale
-                    },
-                    Translate {
-                        y: (1.0 - contentWrap.settle) * ThemeState.sc(14)
-                    }
-                ]
+                opacity: switchOpacity
 
                 NumberAnimation {
                     id: switchFade
@@ -228,31 +209,8 @@ Variants {
                     property: "switchOpacity"
                     from: 0.45
                     to: 1.0
-                    duration: 150
+                    duration: 135
                     easing.type: Easing.OutCubic
-                }
-
-                SequentialAnimation {
-                    id: contentEnterAnim
-                    PropertyAction { target: contentWrap; property: "settle"; value: 0.0 }
-                    PauseAnimation { duration: 55 }
-                    NumberAnimation {
-                        target: contentWrap
-                        property: "settle"
-                        to: 1.0
-                        duration: 230
-                        easing.type: Easing.OutBack
-                        easing.overshoot: 0.65
-                    }
-                }
-
-                NumberAnimation {
-                    id: contentCloseAnim
-                    target: contentWrap
-                    property: "settle"
-                    to: 0.0
-                    duration: 110
-                    easing.type: Easing.InCubic
                 }
 
                 Loader {

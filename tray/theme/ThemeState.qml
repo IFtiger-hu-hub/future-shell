@@ -3,6 +3,7 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "../../shared"
 
 Singleton {
     id: root
@@ -393,6 +394,10 @@ Singleton {
 
     // Transient UI coordination
     property string activePopup: ""        // "" | "quicksettings" | "settings" | "notifications" | "clipboard" | "traymenu" | "launcher"
+    onActivePopupChanged: {
+        if (activePopup !== "")
+            ShellBridge.requestDismissDock();
+    }
     property double lastSwitchMs: 0
     property var _hoveredBars: ({})
     readonly property bool barHovered: Object.keys(_hoveredBars).length > 0

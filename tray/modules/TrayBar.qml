@@ -89,8 +89,10 @@ Variants {
                 return { x: sx + sw - span, y: sy + plate.y, w: span, h: plate.height };
             return { x: sx + plate.x, y: sy + sh - span, w: plate.width, h: span };
         }
+        readonly property bool overlayAliveHere: !!(ThemeState._alivePopups && ThemeState._alivePopups["overlay:" + screenName])
         readonly property bool popupHold: (ThemeState.activePopup !== ""
                 && (ThemeState.activeScreenName === "" || ThemeState.activeScreenName === screenName))
+            || overlayAliveHere
             || (ThemeState.trayLauncherHold
                 && (ThemeState.trayLauncherScreen === "" || ThemeState.trayLauncherScreen === screenName))
         readonly property bool fullscreenBlocked: ThemeState.barFullscreenInhibit && !popupHold && SystemServices.hasFullscreenOn(screen)

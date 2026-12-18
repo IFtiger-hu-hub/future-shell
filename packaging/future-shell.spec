@@ -2,7 +2,7 @@
 
 Name:           future-shell
 Version:        %{?pkg_version}%{!?pkg_version:1.0.0}
-Release:        %{?pkg_release}%{!?pkg_release:2}%{?dist}
+Release:        %{?pkg_release}%{!?pkg_release:3}%{?dist}
 Summary:        Unified single-process Quickshell dockbar and MD3 desktop shell for KDE Plasma Wayland
 License:        MIT
 URL:            https://github.com/IFtiger-hu-hub/future-shell
@@ -68,6 +68,9 @@ install -d -m 0755 %{buildroot}%{_datadir}/icons/hicolor/scalable/apps
 
 install -m 0644 shell.qml %{buildroot}%{_datadir}/future-shell/shell.qml
 install -m 0644 shared/qmldir shared/*.qml %{buildroot}%{_datadir}/future-shell/shared/
+if compgen -G "shared/*.js" >/dev/null; then
+    install -m 0644 shared/*.js %{buildroot}%{_datadir}/future-shell/shared/
+fi
 if compgen -G "shared/shaders/*.qsb" >/dev/null; then
     install -m 0644 shared/shaders/*.qsb %{buildroot}%{_datadir}/future-shell/shared/shaders/
 fi
@@ -161,6 +164,10 @@ fi
 %{_datadir}/icons/hicolor/scalable/apps/future-shell.svg
 
 %changelog
+* Fri Dec 18 2026 Future Shell Maintainers - 1.0.0-3
+- Refactor fluid split & merge animation (`FluidPhysics.js`, `LiquidGooeySurface.qml`, `meniscus_gooey.frag.qsb` v3, `CellSplitPopup.qml`, `Md3CellSplitHost.qml`): gap-driven Rayleigh-Plateau neck thinning & midpoint pinch-off, bipolar Ricker/teardrop surface-tension recoil, volume-preserving Q-jelly bounce, pre-contact kiss coalescence, zero Wayland unmap frame-swallowing, zero FBO settle pop, unified MD3 surface tokens, and cross-bar popup coordination.
+- Fix legacy `dock.json` auto-migration selector to prefer populated `future-dockbar` configs over empty default files.
+
 * Fri Dec 18 2026 Future Shell Maintainers - 1.0.0-2
 - Add missing `import Quickshell.Io` in `shell.qml` (fixes `IpcHandler is not a type` startup failure), remove stale `syncTrayHoldFile()` call in `dock/Dock.qml`, and use `restart` instead of `try-restart` in `%post` so upgrades from `0.2.0-x` start `future-shell.service`.
 

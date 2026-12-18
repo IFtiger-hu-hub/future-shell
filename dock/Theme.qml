@@ -60,30 +60,22 @@ Singleton {
     readonly property real _sat: Math.max(32, Math.min(_md3Hsl.s, 82))
     readonly property real _nSat: Math.min(20, Math.max(10, _sat * 0.22))
 
-    // Bit-for-bit parity with md3-shell/theme/ThemeState.qml
-    readonly property color m3surfaceContainer: md3Light ? _hslColor(_h, _nSat + 6, 94.0) : _hslColor(_h, _nSat, 14.2)
-    readonly property color m3surfaceHigh: md3Light ? _hslColor(_h, _nSat + 8, 91.0) : _hslColor(_h, _nSat, 18.0)
-    readonly property color m3surfaceHighest: md3Light ? _hslColor(_h, _nSat + 8, 87.5) : _hslColor(_h, _nSat, 23.5)
-    readonly property color m3primary: md3Light ? _hslColor(_h, _sat, 44) : _hslColor(_h, Math.min(_sat + 10, 88), 79)
-    readonly property color m3onPrimary: md3Light ? "#ffffff" : _hslColor(_h, _sat, 17)
-    readonly property color m3primaryContainer: md3Light ? _hslColor(_h, Math.min(_sat + 14, 92), 89) : _hslColor(_h, Math.max(_sat - 6, 30), 31)
-    readonly property color m3onPrimaryContainer: md3Light ? _hslColor(_h, _sat, 15) : _hslColor(_h, 82, 92)
-    readonly property color m3secondaryContainer: md3Light ? _hslColor(_h + 14, Math.min(_nSat + 22, 46), 90) : _hslColor(_h + 16, Math.max(_nSat + 12, 24), 25)
-    readonly property color m3onSecondaryContainer: md3Light ? _hslColor(_h + 14, 38, 19) : _hslColor(_h + 16, 48, 90)
-    readonly property color m3onSurface: md3Light ? _hslColor(_h, 16, 12) : _hslColor(_h, 10, 92)
-    readonly property color m3onSurfaceVariant: md3Light ? _hslColor(_h, 12, 34) : _hslColor(_h, 12, 76)
-    readonly property color m3outlineVariant: md3Light
-        ? _hslColor(_h, _nSat + 4, 82, md3Glass ? 0.55 : 0.92)
-        : _hslColor(_h, _nSat, 31, md3Glass ? 0.55 : 0.92)
-    readonly property color md3PlateSurface: md3Glass
-        ? (md3Light ? _hslColor(_h, _nSat + 10, 96.5, 0.78) : _hslColor(_h, _nSat + 4, 13.5, 0.76))
-        : m3surfaceContainer
-    readonly property color md3PopupSurface: md3Glass
-        ? (md3Light ? _hslColor(_h, _nSat + 8, 97.2, 0.84) : _hslColor(_h, _nSat + 4, 14.5, 0.84))
-        : m3surfaceContainer
-    readonly property color md3EdgeBorder: md3Glass
-        ? (md3Light ? Qt.rgba(1, 1, 1, 0.90) : Qt.rgba(1, 1, 1, 0.18))
-        : m3outlineVariant
+    // Exact live bindings to ThemeState so Dock (MD3 theme) and TrayBar share 100% identical surfaces & borders
+    readonly property color m3surfaceContainer: ThemeState.m3surfaceContainer
+    readonly property color m3surfaceHigh: ThemeState.m3surfaceHigh
+    readonly property color m3surfaceHighest: ThemeState.m3surfaceHighest
+    readonly property color m3primary: ThemeState.m3primary
+    readonly property color m3onPrimary: ThemeState.m3onPrimary
+    readonly property color m3primaryContainer: ThemeState.m3primaryContainer
+    readonly property color m3onPrimaryContainer: ThemeState.m3onPrimaryContainer
+    readonly property color m3secondaryContainer: ThemeState.m3secondaryContainer
+    readonly property color m3onSecondaryContainer: ThemeState.m3onSecondaryContainer
+    readonly property color m3onSurface: ThemeState.m3onSurface
+    readonly property color m3onSurfaceVariant: ThemeState.m3onSurfaceVariant
+    readonly property color m3outlineVariant: ThemeState.m3outlineVariant
+    readonly property color md3PlateSurface: ThemeState.plateBg
+    readonly property color md3PopupSurface: ThemeState.popupBg
+    readonly property color md3EdgeBorder: ThemeState.glassBorder
     readonly property color md3ActiveTile: m3secondaryContainer
     readonly property color md3RunningTile: m3surfaceHighest
     readonly property color md3HoverTile: m3primaryContainer

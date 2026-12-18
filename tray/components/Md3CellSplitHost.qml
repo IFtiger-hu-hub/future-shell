@@ -2,13 +2,15 @@ import QtQuick
 import "../theme"
 import "../services"
 import "../../shared"
+import "../../shared/FluidPhysics.js" as FluidPhysics
 
-// 2-DOF Directional Source-to-Panel Mitosis & Panel-to-Source Coalescence Host (MD3 Tray):
-//   Open : 1) Source icon rim swell & circular droplet bud straight out of source icon
-//          2) Directional 4-wall unfurl from source icon droplet -> full panel + synchronized UI blossom
-//   Rest : Deep U-shaped C2 liquid meniscus coves permanently uniting TrayBar and popup card across an 18px gap
-//   Close: 1) Fast radial collapse of panel walls & inner UI directly back onto source icon droplet (0px drift!)
-//          2) Centered droplet slurp through hourglass neck into source icon + surface-tension absorption ripple
+// True Fluid Mitosis (Pinch-Off) & Coalescence Host (MD3 Tray):
+//   Open : Coupled droplet emergence & volumetric blossom -> stretched catenoid neck thins to filament ->
+//          Rayleigh-Plateau midpoint pinch-off -> TrayBar Ricker ripple + card teardrop snap-back & Q-jelly bounce ->
+//          clean, 100% detached floating card at rest!
+//   Glide: Floating liquid island morphs & stretches elastically with velocity across tray icons.
+//   Close: Centripetal condensation onto live source icon + sympathetic capillary reach ->
+//          tips kiss & open C2 liquid funnel -> smooth slurp into TrayBar + damped absorption ripple!
 Item {
     id: root
 
@@ -29,24 +31,24 @@ Item {
     property real barThickness: ThemeState.sc(52)
 
     property color plateColor: ThemeState.popupBg
+    property color barPlateColor: ThemeState.plateBg
     property color borderColor: ThemeState.glassBorder
 
     readonly property real scUnit: Math.max(0.75, ThemeState.uiScale)
-    readonly property real budSize: ThemeState.sc(28)
-    readonly property real closedGap: -(budSize + ThemeState.sc(2.5))
+    readonly property real budSize: ThemeState.sc(30)
+    readonly property real closedGap: -(budSize + ThemeState.sc(3.0))
 
+    property var _phys: FluidPhysics.createState()
     property real sEmerge: 0.0
-    property real vEmerge: 0.0
     property real sUnfold: 0.0
-    property real vUnfold: 0.0
+    property real sBridge: -5.0
+    property real recoilAmp: 0.0
+    property real panelTeardrop: 0.0
 
     property real curGap: closedGap
     property real curAlongC: 200
     property real curAcross: budSize
     property real curAlong: budSize
-    property real recoilAmp: 0
-    property real vRecoil: 0
-    property bool _absorbFired: false
     property int _warmFrames: 0
     property bool springRunning: false
     property bool _inKinematics: false
@@ -60,8 +62,6 @@ Item {
     property real latchedBarSpan: 0
     property real latchedBarRadius: 26
 
-    // Spring-smoothed target geometry so switching between tray icons glides smoothly
-    // instead of snapping abruptly to the new icon/menu dimensions.
     property real dispAnchorAlong: -1
     property real vDispAnchor: 0
     property real dispCenterAlong: -1
@@ -77,7 +77,8 @@ Item {
     property bool glideRunning: false
 
     readonly property real bulgeOut: curGap + curAcross
-    readonly property bool alive: open || springRunning || bulgeOut > -2.0 || recoilAmp > 0.04
+    readonly property bool alive: open || springRunning || bulgeOut > -2.0
+        || Math.abs(recoilAmp) > 0.03 || Math.abs(panelTeardrop) > 0.03
     readonly property string edge: latchedEdge !== "" ? latchedEdge : (anchorEdge !== "" ? anchorEdge : "right")
     readonly property bool vertical: edge === "left" || edge === "right"
     readonly property real pw: Math.max(80, panelWidth)
@@ -118,8 +119,7 @@ Item {
     }
 
     function smooth01(a, b, x) {
-        const t = Math.max(0.0, Math.min(1.0, (x - a) / Math.max(0.0001, b - a)));
-        return t * t * (3.0 - 2.0 * t);
+        return FluidPhysics.smooth01(a, b, x);
     }
 
     readonly property real rimCoord: (latchedRim >= 0 && isFinite(latchedRim)) ? latchedRim : defaultRimForEdge(edge)
@@ -158,10 +158,6 @@ Item {
     readonly property real targetAcross: vertical ? pw : ph
     readonly property real targetAlong: vertical ? ph : pw
 
-    function closeShape(uC) {
-        return uC * uC * (1.65 - 0.65 * uC);
-    }
-
     function snapDisplayToTargets() {
         dispAnchorAlong = resolvedAnchorAlong;
         dispCenterAlong = restCenterAlong;
@@ -185,12 +181,12 @@ Item {
         Qt.callLater(() => {
             root._kinematicsQueued = false;
             if (root.open || root.springRunning)
-                root.applyKinematics(root.sEmerge, root.sUnfold);
+                root.syncFromPhysics();
         });
     }
 
     function triggerGlideOrSnap() {
-        if (!ready || !open || dispAnchorAlong <= 0 || dispCenterAlong <= 0 || dispAcross <= 0 || dispAlong <= 0 || dispCornerRadius <= 0 || dispGap <= 0 || sUnfold < 0.25) {
+        if (!ready || !open || dispAnchorAlong <= 0 || dispCenterAlong <= 0 || dispAcross <= 0 || dispAlong <= 0 || dispCornerRadius <= 0 || dispGap <= 0 || sUnfold < 0.22) {
             snapDisplayToTargets();
             if (!springRunning)
                 scheduleKinematics();
@@ -199,78 +195,50 @@ Item {
         glideRunning = true;
     }
 
-    function applyKinematics(eVal, uVal) {
+    function syncFromPhysics() {
         if (root._inKinematics) {
             root._pendingKinematics = true;
             return;
         }
         root._inKinematics = true;
         try {
-            const sc = root.scUnit;
-            const e = Math.max(0.0, eVal);
-            const u = Math.max(0.0, uVal);
-            const d0 = root.budSize;
+            const st = root._phys;
+            root.sEmerge = st.e;
+            root.sUnfold = st.u;
+            root.sBridge = st.bridge;
+            root.recoilAmp = st.rec;
+            root.panelTeardrop = st.tear;
+
             const anc = (root.dispAnchorAlong > 0 && isFinite(root.dispAnchorAlong)) ? root.dispAnchorAlong : root.resolvedAnchorAlong;
             const ctr = (root.dispCenterAlong > 0 && isFinite(root.dispCenterAlong)) ? root.dispCenterAlong : root.restCenterAlong;
             const acr = (root.dispAcross > 0 && isFinite(root.dispAcross)) ? root.dispAcross : root.targetAcross;
             const aln = (root.dispAlong > 0 && isFinite(root.dispAlong)) ? root.dispAlong : root.targetAlong;
             const gapT = (root.dispGap > 0 && isFinite(root.dispGap)) ? root.dispGap : root.restGap;
-            const bNear = Math.min(10.0 * sc, gapT * 0.58);
-            const bFar = bNear + d0;
-            const cNear = -(d0 + 2.5 * sc);
-            const cFar = -2.5 * sc;
+            const glideVel = root.glideRunning ? root.vDispCenter : 0.0;
 
-            const emNear = cNear + (bNear - cNear) * e;
-            const emFar = cFar + (bFar - cFar) * e;
-
-            const uClamped = Math.min(1.0, u);
-            const uOver = u - uClamped;
-            let uAcross, uAlong;
-            if (root.open) {
-                uAcross = (1.0 - Math.pow(1.0 - uClamped, 1.28)) + uOver;
-                uAlong = u;
-            } else {
-                const uS = root.closeShape(uClamped);
-                uAcross = uS;
-                uAlong = uS;
-            }
-
-            const nearEdge = emNear + (gapT - bNear) * uAlong;
-            const farEdge = emFar + (gapT + acr - bFar) * uAcross;
-
-            const rStart = ctr - aln * 0.5;
-            const rEnd = ctr + aln * 0.5;
-            const along0 = (anc - d0 * 0.5) + (rStart - (anc - d0 * 0.5)) * uAlong;
-            const along1 = (anc + d0 * 0.5) + (rEnd - (anc + d0 * 0.5)) * uAlong;
-
-            root.curGap = nearEdge;
-            root.curAcross = Math.max(16.0 * sc, farEdge - nearEdge);
-            root.curAlong = Math.max(16.0 * sc, along1 - along0);
-            root.curAlongC = 0.5 * (along0 + along1);
+            const k = FluidPhysics.computeKinematics(st, root.open, root.budSize, anc, ctr, acr, aln, gapT, root.scUnit, glideVel);
+            root.curGap = k.curGap;
+            root.curAcross = k.curAcross;
+            root.curAlong = k.curAlong;
+            root.curAlongC = k.curAlongC;
         } finally {
             root._inKinematics = false;
             if (root._pendingKinematics) {
                 root._pendingKinematics = false;
                 Qt.callLater(() => {
                     if (root.open || root.springRunning)
-                        root.applyKinematics(root.sEmerge, root.sUnfold);
+                        root.syncFromPhysics();
                 });
             }
         }
     }
 
     readonly property real maxWallHalf: Math.max(ThemeState.sc(14), targetAlong * 0.5 - cornerRadius * 0.55)
-    readonly property real baseNeckR: ThemeState.activePopup === "quicksettings" ? ThemeState.sc(13.0) : ThemeState.sc(11.2)
-    readonly property real restNeckR: Math.min(baseNeckR, maxWallHalf * 0.34)
-    readonly property real liveKBody: Math.min(ThemeState.sc(29.0), maxWallHalf * 0.74)
-    readonly property real liveKBar: Math.min(ThemeState.sc(23.0), liveKBody * 0.82)
-    readonly property real liveNeckR: {
-        const stretch = Math.max(0.0, Math.min(1.2, curGap / Math.max(1.0, restGap)));
-        const taper = smooth01(0.0, 0.35, Math.max(0.0, sEmerge));
-        if (open)
-            return Math.max(restNeckR * 0.65, Math.min(restNeckR * 1.48, restNeckR * (1.38 - 0.38 * stretch))) * Math.max(0.55, taper);
-        return Math.max(restNeckR * 0.55, Math.min(restNeckR * 1.45, restNeckR * (0.95 + 0.35 * (1.0 - Math.min(1.0, sUnfold))))) * Math.max(0.45, taper);
-    }
+    readonly property real baseNeckR: ThemeState.activePopup === "quicksettings" ? ThemeState.sc(13.2) : ThemeState.sc(11.8)
+    readonly property real restNeckR: Math.min(baseNeckR, maxWallHalf * 0.36)
+    readonly property real liveKBody: Math.min(ThemeState.sc(28.0), maxWallHalf * 0.74)
+    readonly property real liveKBar: Math.min(ThemeState.sc(22.5), liveKBody * 0.82)
+    readonly property real liveNeckR: FluidPhysics.evalNeckRadius(_phys, restNeckR)
 
     readonly property real bodyW: Math.max(ThemeState.sc(16), vertical ? curAcross : curAlong)
     readonly property real bodyH: Math.max(ThemeState.sc(16), vertical ? curAlong : curAcross)
@@ -293,9 +261,9 @@ Item {
 
     readonly property real uProgress: {
         const c = Math.max(0.0, Math.min(1.0, sUnfold));
-        return open ? c : closeShape(c);
+        return open ? c : FluidPhysics.closeShape(c);
     }
-    readonly property real cornerCurve: smooth01(0.08, 0.82, uProgress)
+    readonly property real cornerCurve: smooth01(0.06, 0.78, uProgress)
     readonly property real bulgeMix: Math.max(0, Math.min(1, (bulgeOut + 2.0) / Math.max(16.0, ThemeState.sc(26))))
     readonly property real targetRadius: (dispCornerRadius > 0 && isFinite(dispCornerRadius)) ? dispCornerRadius : cornerRadius
     readonly property real minBodySide: Math.max(4, Math.min(bodyW, bodyH))
@@ -305,14 +273,15 @@ Item {
     )
 
     readonly property real unifiedScale: {
-        const over = Math.max(0.0, sUnfold - 1.0) * 0.28;
-        return Math.min(1.04, 0.30 + 0.70 * smooth01(0.0, 1.0, uProgress) + over);
+        const over = Math.max(0.0, sUnfold - 1.0) * 0.34;
+        return Math.min(1.045, 0.32 + 0.68 * smooth01(0.0, 1.0, uProgress) + over);
     }
     readonly property real contentReveal: open
-        ? smooth01(0.14, 0.72, uProgress)
-        : smooth01(0.16, 0.76, uProgress)
+        ? smooth01(0.12, 0.68, uProgress)
+        : smooth01(0.14, 0.74, uProgress)
     readonly property real motionTension: {
-        const sSpd = springRunning ? (Math.abs(vEmerge) * 0.35 + Math.abs(vUnfold) * 0.65) / 4.5 : 0.0;
+        const st = root._phys;
+        const sSpd = springRunning ? (Math.abs(st.ve) * 0.35 + Math.abs(st.vu) * 0.65) / 4.5 : 0.0;
         const gSpd = glideRunning ? Math.min(0.65, (Math.abs(vDispAnchor) + Math.abs(vDispCenter)) / 1800.0) : 0.0;
         return Math.min(1.0, Math.max(sSpd, gSpd));
     }
@@ -338,7 +307,28 @@ Item {
     readonly property rect blurBounds: {
         if (!ready || bulgeOut <= 2.0 || frameW <= 0 || frameH <= 0)
             return Qt.rect(0, 0, 0, 0);
-        return Qt.rect(frameX, frameY, frameW, frameH);
+        const rim = Math.round(rimCoord);
+        let x0 = frameX;
+        let y0 = frameY;
+        let x1 = frameRight;
+        let y1 = frameBottom;
+        if (sBridge > -1.5) {
+            const anc = Math.round((dispAnchorAlong > 0 && isFinite(dispAnchorAlong)) ? dispAnchorAlong : resolvedAnchorAlong);
+            const neckPad = Math.ceil(Math.max(12, liveNeckR + liveKBar * 0.55));
+            if (edge === "bottom") { y1 = Math.max(y1, rim); x0 = Math.min(x0, anc - neckPad); x1 = Math.max(x1, anc + neckPad); }
+            else if (edge === "top") { y0 = Math.min(y0, rim); x0 = Math.min(x0, anc - neckPad); x1 = Math.max(x1, anc + neckPad); }
+            else if (edge === "right") { x1 = Math.max(x1, rim); y0 = Math.min(y0, anc - neckPad); y1 = Math.max(y1, anc + neckPad); }
+            else if (edge === "left") { x0 = Math.min(x0, rim); y0 = Math.min(y0, anc - neckPad); y1 = Math.max(y1, anc + neckPad); }
+        }
+        if (edge === "bottom") y1 = Math.min(y1, rim);
+        else if (edge === "top") y0 = Math.max(y0, rim);
+        else if (edge === "right") x1 = Math.min(x1, rim);
+        else if (edge === "left") x0 = Math.max(x0, rim);
+        const bw = x1 - x0;
+        const bh = y1 - y0;
+        if (bw <= 0 || bh <= 0)
+            return Qt.rect(0, 0, 0, 0);
+        return Qt.rect(x0, y0, bw, bh);
     }
     readonly property bool blurActive: ThemeState.useBlur && ready && bulgeOut > 2.0 && blurBounds.width >= 12 && blurBounds.height >= 12
     readonly property int blurRadius: blurActive
@@ -355,89 +345,50 @@ Item {
                 root._warmFrames--;
             }
             const totalDt = Math.min(0.028, rawDt);
-            const steps = 3;
-            const dt = totalDt / steps;
-            const sc = root.scUnit;
-
-            let e = root.sEmerge, ve = root.vEmerge;
-            let u = root.sUnfold, vu = root.vUnfold;
-            let rec = root.recoilAmp, vRec = root.vRecoil;
-            let absorbed = root._absorbFired;
-
-            let dA = root.dispAnchorAlong > 0 ? root.dispAnchorAlong : root.resolvedAnchorAlong;
-            let vA = root.vDispAnchor;
-            let dC = root.dispCenterAlong > 0 ? root.dispCenterAlong : root.restCenterAlong;
-            let vC = root.vDispCenter;
-            let dW = root.dispAcross > 0 ? root.dispAcross : root.targetAcross;
-            let vW = root.vDispAcross;
-            let dH = root.dispAlong > 0 ? root.dispAlong : root.targetAlong;
-            let vH = root.vDispAlong;
-            let dR = root.dispCornerRadius > 0 ? root.dispCornerRadius : root.cornerRadius;
-            let vR = root.vDispCornerRadius;
-            let dG = root.dispGap > 0 ? root.dispGap : root.restGap;
-            let vG = root.vDispGap;
-            const tAnc = root.resolvedAnchorAlong;
-            const tCtr = root.restCenterAlong;
-            const tAcr = root.targetAcross;
-            const tAln = root.targetAlong;
-            const tRad = root.cornerRadius;
-            const tGap = root.restGap;
-
-            for (let i = 0; i < steps; i++) {
-                if (root.springRunning) {
-                    if (root.open) {
-                        ve += ((1.0 - e) * 255.0 - ve * 23.0) * dt;
-                        e += ve * dt;
-
-                        const uTarget = root.smooth01(0.32, 0.88, Math.max(0.0, e));
-                        vu += ((uTarget - u) * 215.0 - vu * 22.2) * dt;
-                        u += vu * dt;
-
-                        const earlySwell = 4.5 * sc * root.smooth01(0.02, 0.25, e) * (1.0 - root.smooth01(0.38, 0.92, e));
-                        const targetRec = earlySwell + Math.max(-0.5 * sc, Math.min(2.2 * sc, ve * 0.42 * sc));
-                        vRec += ((targetRec - rec) * 520.0 - vRec * 26.0) * dt;
-                        rec += vRec * dt;
-                    } else {
-                        vu += ((-0.045 - u) * 430.0 - vu * 39.0) * dt;
-                        u += vu * dt;
-                        if (u < 0.0) { u = 0.0; if (vu < 0.0) vu = 0.0; }
-
-                        const retractGate = 1.0 - root.smooth01(0.0, 0.18, Math.max(0.0, u));
-                        const eTarget = 0.92 * (1.0 - retractGate) - 0.12 * retractGate;
-                        ve += ((eTarget - e) * 440.0 - ve * 40.0) * dt;
-                        e += ve * dt;
-
-                        if (!absorbed && u <= 0.025 && e <= 0.42) {
-                            absorbed = true;
-                            vRec += 58.0 * sc;
-                        }
-                        vRec += (-rec * 540.0 - vRec * 42.0) * dt;
-                        rec = Math.max(0.0, rec + vRec * dt);
-                    }
-                }
-                if (root.glideRunning) {
-                    vA += ((tAnc - dA) * 360.0 - vA * 34.0) * dt;
-                    dA += vA * dt;
-                    vC += ((tCtr - dC) * 290.0 - vC * 29.0) * dt;
-                    dC += vC * dt;
-                    vW += ((tAcr - dW) * 320.0 - vW * 31.0) * dt;
-                    dW += vW * dt;
-                    vH += ((tAln - dH) * 320.0 - vH * 31.0) * dt;
-                    dH += vH * dt;
-                    vR += ((tRad - dR) * 320.0 - vR * 31.0) * dt;
-                    dR += vR * dt;
-                    vG += ((tGap - dG) * 320.0 - vG * 31.0) * dt;
-                    dG += vG * dt;
-                }
-            }
 
             if (root.glideRunning) {
-                const doneGlide = Math.abs(tAnc - dA) < 0.35 && Math.abs(vA) < 4.0
-                    && Math.abs(tCtr - dC) < 0.35 && Math.abs(vC) < 4.0
-                    && Math.abs(tAcr - dW) < 0.35 && Math.abs(vW) < 4.0
-                    && Math.abs(tAln - dH) < 0.35 && Math.abs(vH) < 4.0
-                    && Math.abs(tRad - dR) < 0.35 && Math.abs(vR) < 4.0
-                    && Math.abs(tGap - dG) < 0.35 && Math.abs(vG) < 4.0;
+                const steps = 3;
+                const dt = totalDt / steps;
+                let dA = root.dispAnchorAlong > 0 ? root.dispAnchorAlong : root.resolvedAnchorAlong;
+                let vA = root.vDispAnchor;
+                let dC = root.dispCenterAlong > 0 ? root.dispCenterAlong : root.restCenterAlong;
+                let vC = root.vDispCenter;
+                let dW = root.dispAcross > 0 ? root.dispAcross : root.targetAcross;
+                let vW = root.vDispAcross;
+                let dH = root.dispAlong > 0 ? root.dispAlong : root.targetAlong;
+                let vH = root.vDispAlong;
+                let dR = root.dispCornerRadius > 0 ? root.dispCornerRadius : root.cornerRadius;
+                let vR = root.vDispCornerRadius;
+                let dG = root.dispGap > 0 ? root.dispGap : root.restGap;
+                let vG = root.vDispGap;
+                const tAnc = root.resolvedAnchorAlong;
+                const tCtr = root.restCenterAlong;
+                const tAcr = root.targetAcross;
+                const tAln = root.targetAlong;
+                const tRad = root.cornerRadius;
+                const tGap = root.restGap;
+
+                for (let i = 0; i < steps; i++) {
+                    vA += ((tAnc - dA) * 380.0 - vA * 34.0) * dt;
+                    dA += vA * dt;
+                    vC += ((tCtr - dC) * 310.0 - vC * 29.5) * dt;
+                    dC += vC * dt;
+                    vW += ((tAcr - dW) * 340.0 - vW * 31.5) * dt;
+                    dW += vW * dt;
+                    vH += ((tAln - dH) * root.scUnit > -1e9 ? (tAln - dH) * 340.0 - vH * 31.5 : 0) * dt;
+                    dH += vH * dt;
+                    vR += ((tRad - dR) * 340.0 - vR * 31.5) * dt;
+                    dR += vR * dt;
+                    vG += ((tGap - dG) * 340.0 - vG * 31.5) * dt;
+                    dG += vG * dt;
+                }
+
+                const doneGlide = Math.abs(tAnc - dA) < 0.35 && Math.abs(vA) < 3.5
+                    && Math.abs(tCtr - dC) < 0.35 && Math.abs(vC) < 3.5
+                    && Math.abs(tAcr - dW) < 0.35 && Math.abs(vW) < 3.5
+                    && Math.abs(tAln - dH) < 0.35 && Math.abs(vH) < 3.5
+                    && Math.abs(tRad - dR) < 0.35 && Math.abs(vR) < 3.5
+                    && Math.abs(tGap - dG) < 0.35 && Math.abs(vG) < 3.5;
                 if (doneGlide) {
                     root.snapDisplayToTargets();
                 } else {
@@ -450,44 +401,21 @@ Item {
                 }
             }
 
-            root.applyKinematics(e, u);
-
             if (root.springRunning) {
-                const doneOpen = root.open
-                    && Math.abs(1.0 - e) < 0.004 && Math.abs(ve) < 0.03
-                    && Math.abs(1.0 - u) < 0.003 && Math.abs(vu) < 0.03
-                    && Math.abs(rec) < 0.05 && Math.abs(vRec) < 0.8;
-                const doneClose = !root.open
-                    && u < 0.008 && e <= 0.01 && (root.curGap + root.curAcross) <= -1.2 * sc
-                    && rec < 0.04 && Math.abs(vRec) < 0.8;
-
-                if (doneOpen || doneClose) {
-                    root.sEmerge = root.open ? 1.0 : 0.0;
-                    root.vEmerge = 0.0;
-                    root.sUnfold = root.open ? 1.0 : 0.0;
-                    root.vUnfold = 0.0;
-                    root.recoilAmp = 0.0;
-                    root.vRecoil = 0.0;
-                    root._absorbFired = false;
-                    root.applyKinematics(root.sEmerge, root.sUnfold);
+                const gapNow = (root.dispGap > 0 && isFinite(root.dispGap)) ? root.dispGap : root.restGap;
+                const done = FluidPhysics.stepSpring(root._phys, root.open, totalDt, root.scUnit, "smooth", root.budSize, gapNow);
+                if (done)
                     root.springRunning = false;
-                } else {
-                    root.sEmerge = e; root.vEmerge = ve;
-                    root.sUnfold = u; root.vUnfold = vu;
-                    root.recoilAmp = rec; root.vRecoil = vRec;
-                    root._absorbFired = absorbed;
-                }
             }
+
+            root.syncFromPhysics();
         }
     }
 
     function snapToClosed() {
-        sEmerge = 0.0; vEmerge = 0.0;
-        sUnfold = 0.0; vUnfold = 0.0;
-        recoilAmp = 0; vRecoil = 0;
-        _absorbFired = false;
+        FluidPhysics.resetClosed(_phys);
         snapDisplayToTargets();
-        applyKinematics(0.0, 0.0);
+        syncFromPhysics();
     }
 
     property bool _hadFocus: false
@@ -522,27 +450,25 @@ Item {
         const wasClosed = !alive || bulgeOut <= -1.5;
         latchAnchor();
         if (wasClosed) {
-            snapToClosed();
-            _warmFrames = 3;
+            snapDisplayToTargets();
+            _warmFrames = 2;
         }
-        _absorbFired = false;
+        FluidPhysics.prepareOpen(_phys, wasClosed);
         _hadFocus = false;
         _graceExpired = false;
         openGraceTimer.restart();
+        syncFromPhysics();
         springRunning = true;
     }
 
     function startClose() {
-        const curU = Math.max(0.0, Math.min(1.0, sUnfold));
-        if (curU > 0.002 && curU < 0.998) {
-            let lo = 0.0, hi = 1.0;
-            for (let k = 0; k < 8; k++) {
-                const mid = 0.5 * (lo + hi);
-                if (closeShape(mid) < curU) lo = mid; else hi = mid;
-            }
-            sUnfold = 0.5 * (lo + hi);
+        if (anchorAlong >= 0 && isFinite(anchorAlong)) {
+            latchedAnchorAlong = anchorAlong;
+            dispAnchorAlong = anchorAlong;
         }
-        _absorbFired = false;
+        if (anchorRim >= 0 && isFinite(anchorRim))
+            latchedRim = anchorRim;
+        FluidPhysics.prepareClose(_phys);
         _warmFrames = 0;
         springRunning = true;
     }
@@ -560,7 +486,7 @@ Item {
                 latchAnchor();
             if (dispAnchorAlong <= 0)
                 snapDisplayToTargets();
-            applyKinematics(sEmerge, sUnfold);
+            syncFromPhysics();
         }
     }
 
@@ -575,13 +501,18 @@ Item {
         triggerGlideOrSnap();
     }
     onAnchorAlongChanged: if (open && anchorAlong >= 0 && isFinite(anchorAlong)) {
+        const prevAnc = dispAnchorAlong;
         latchedAnchorAlong = anchorAlong;
         triggerGlideOrSnap();
+        if (_phys.pinched && prevAnc > 0 && Math.abs(anchorAlong - prevAnc) > 12) {
+            _phys.vRec += 38.0 * scUnit;
+            springRunning = true;
+        }
     }
     onAnchorEdgeChanged: if (open && anchorEdge !== "") {
         latchedEdge = anchorEdge;
         snapDisplayToTargets();
-        applyKinematics(sEmerge, sUnfold);
+        syncFromPhysics();
     }
     onBarSpanChanged: if (open && barSpan > 0 && isFinite(barSpan)) latchedBarSpan = barSpan
     onBarStartChanged: if (open && barSpan > 0 && isFinite(barStart)) latchedBarStart = barStart
@@ -620,6 +551,7 @@ Item {
         neckRadius: root.liveNeckR
         recoilAmp: root.recoilAmp
         recoilSigma: ThemeState.sc(22)
+        panelTeardrop: root.panelTeardrop
 
         bodyX: root.bodyX
         bodyY: root.bodyY
@@ -635,6 +567,7 @@ Item {
         contentOpacity: root.contentReveal
 
         fillColor: root.plateColor
+        barFillColor: root.barPlateColor
         borderColor: root.borderColor
         shadowColor: ThemeState.shadowColor
         shadowOpacity: root.bulgeMix

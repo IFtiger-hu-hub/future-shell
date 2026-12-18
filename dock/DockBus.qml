@@ -65,7 +65,7 @@ Singleton {
     }
 
     function dismiss() {
-        root.request("dismiss");
+        root.invoked("dismiss-all", "");
     }
 
     Connections {

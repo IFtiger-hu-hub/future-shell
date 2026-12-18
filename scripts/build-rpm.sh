@@ -2,7 +2,7 @@
 set -euo pipefail
 
 VERSION="1.0.0"
-RELEASE="2"
+RELEASE="3"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -43,6 +43,7 @@ tar -C "$ROOT" -czf "$TARBALL" \
     --exclude='./dist' \
     --exclude='__pycache__' \
     --exclude='shared/shaders/build_meniscus_qsb.cpp' \
+    --exclude='scripts/build_meniscus_qsb.cpp' \
     --exclude='*.qmlc' \
     --exclude='*.pyc' \
     --exclude='.qmlls.ini' \

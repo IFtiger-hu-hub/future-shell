@@ -1,6 +1,7 @@
 import Quickshell
 import Quickshell.Wayland
 import QtQuick
+import "../tray/theme"
 
 PanelWindow {
     id: overlay
@@ -8,7 +9,7 @@ PanelWindow {
     required property var dockView
 
     screen: dockView ? dockView.screen : null
-    visible: anyAlive || !surface.gpuWarmed
+    visible: true
     anchors {
         top: true
         bottom: true
@@ -40,6 +41,8 @@ PanelWindow {
 
     onActiveKindChanged: {
         if (activeKind !== "") {
+            if (ThemeState.activePopup !== "")
+                ThemeState.closePopups();
             const switching = latchedKind !== "" && latchedKind !== activeKind;
             latchedKind = activeKind;
             surface.resetDismissGrace();
@@ -275,7 +278,7 @@ PanelWindow {
                     property vector4d uBoxRect: Qt.vector4d(0, 0, 4, 4)
                     property vector4d uBodyRect: Qt.vector4d(2, 2, 1, 1)
                     property vector4d uBarRect: Qt.vector4d(2, 2, 2, 2)
-                    property vector4d uSocketRect: Qt.vector4d(2, 2, 2, 2)
+                    property vector4d uSocketRect: Qt.vector4d(0, 1, 1, 1)
                     property vector4d uRadii: Qt.vector4d(1, 1, 1, 3)
                     property vector4d uExtra: Qt.vector4d(0, 2, 2, 0)
                     property vector4d uFillColor: Qt.vector4d(1, 1, 1, 0)

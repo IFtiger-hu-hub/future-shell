@@ -129,11 +129,17 @@ fi
 
 if [[ -n "$RUNNING_ID" ]]; then
     if [[ "$DAEMON_MODE" -eq 1 ]]; then
-        echo "future-shell: already running (pid=$RUNNING_PID, path=$RUNNING_DIR); exiting." >&2
-        exit 0
+        if [[ "${RUNNING_DIR%/}" == "${APP_DIR%/}" ]]; then
+            echo "future-shell: already running (pid=$RUNNING_PID, path=$RUNNING_DIR); exiting." >&2
+            exit 0
+        fi
+        echo "future-shell: stopping dev instance (pid=$RUNNING_PID, path=$RUNNING_DIR) before starting service." >&2
+        "$BIN" -p "$RUNNING_DIR" kill >/dev/null 2>&1 || kill "$RUNNING_PID" >/dev/null 2>&1 || true
+        sleep 0.4
+    else
+        echo "future-shell: already running (pid=$RUNNING_PID, path=$RUNNING_DIR); opening settings." >&2
+        exec "$BIN" ipc -i "$RUNNING_ID" call dock openSettings ""
     fi
-    echo "future-shell: already running (pid=$RUNNING_PID, path=$RUNNING_DIR); opening settings." >&2
-    exec "$BIN" ipc -i "$RUNNING_ID" call dock openSettings ""
 fi
 
 if [[ "$BIN" != "/usr/bin/quickshell" && -n "${HOME:-}" ]]; then
