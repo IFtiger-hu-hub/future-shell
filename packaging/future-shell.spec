@@ -2,7 +2,7 @@
 
 Name:           future-shell
 Version:        %{?pkg_version}%{!?pkg_version:1.0.0}
-Release:        %{?pkg_release}%{!?pkg_release:1}%{?dist}
+Release:        %{?pkg_release}%{!?pkg_release:2}%{?dist}
 Summary:        Unified single-process Quickshell dockbar and MD3 desktop shell for KDE Plasma Wayland
 License:        MIT
 URL:            https://github.com/IFtiger-hu-hub/future-shell
@@ -117,7 +117,7 @@ if command -v systemctl >/dev/null 2>&1; then
         if [ "$1" -eq 1 ]; then
             systemctl --user -M "${user}@" restart future-shell.service >/dev/null 2>&1 || :
         elif [ "$1" -gt 1 ]; then
-            systemctl --user -M "${user}@" try-restart future-shell.service >/dev/null 2>&1 || :
+            systemctl --user -M "${user}@" restart future-shell.service >/dev/null 2>&1 || :
         fi
     done
 fi
@@ -161,5 +161,8 @@ fi
 %{_datadir}/icons/hicolor/scalable/apps/future-shell.svg
 
 %changelog
+* Fri Dec 18 2026 Future Shell Maintainers - 1.0.0-2
+- Add missing `import Quickshell.Io` in `shell.qml` (fixes `IpcHandler is not a type` startup failure), remove stale `syncTrayHoldFile()` call in `dock/Dock.qml`, and use `restart` instead of `try-restart` in `%post` so upgrades from `0.2.0-x` start `future-shell.service`.
+
 * Fri Dec 18 2026 Future Shell Maintainers - 1.0.0-1
 - Initial unified single-process `future-shell` release merging `future-dockbar` and `md3-shell` into one `ShellRoot`, one `shared/` layer, and one resident Python helper (`shell-helper.py`), with P1 idle-hide `DockOverlay`, native gradient `Wallpaper`, and settled-direct `LiquidGooeySurface` rendering.

@@ -1695,7 +1695,7 @@ PanelWindow {
     onFolderIdsChanged: if (slotsReady) syncSlots(folderModel, folderIds, "folder")
 
     Component.onCompleted: {
-        syncTrayHoldFile();
+        ThemeState.setTrayLauncherHold(dock.screenName, dock.trayLauncherActive);
         syncSlots(pinModel, pinnedIds, "pin");
         syncSlots(runModel, runningIds, "run");
         syncSlots(widgetModel, widgetIds, "widget");

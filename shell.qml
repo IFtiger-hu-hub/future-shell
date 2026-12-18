@@ -2,6 +2,7 @@
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import "./dock" as DockMod
 import "./tray/theme"
 import "./tray/services"
