@@ -990,14 +990,38 @@ Singleton {
     Process {
         running: true
         command: [
-            "sh", "-c",
-            'DEST="$1"; DIR="$(dirname "$DEST")"; mkdir -p "$DIR"; '
-            + 'if [ ! -f "$DEST" ]; then '
-            + '  STATE="${XDG_STATE_HOME:-$HOME/.local/state}/quickshell/by-shell"; '
-            + '  BEST="$(ls -t "$STATE"/*/config.json 2>/dev/null | xargs -r grep -l "\"pinned\"" 2>/dev/null | head -n 1)"; '
-            + '  [ -n "$BEST" ] && cp -f "$BEST" "$DEST" 2>/dev/null || true; '
-            + 'fi',
-            "sh",
+            "python3", "-c",
+            "import glob, json, os, shutil, sys\n"
+            + "dest = sys.argv[1]\n"
+            + "os.makedirs(os.path.dirname(dest), exist_ok=True)\n"
+            + "if os.path.exists(dest):\n"
+            + "    sys.exit(0)\n"
+            + "state = os.path.join(os.environ.get('XDG_STATE_HOME') or os.path.join(os.path.expanduser('~'), '.local', 'state'), 'quickshell', 'by-shell')\n"
+            + "cnt = lambda d, k: len(d[k]) if isinstance(d.get(k), (list, dict)) else 0\n"
+            + "best = None\n"
+            + "for p in glob.glob(os.path.join(state, '*', 'config.json')):\n"
+            + "    try:\n"
+            + "        with open(p, 'r', encoding='utf-8') as f:\n"
+            + "            d = json.load(f)\n"
+            + "        if not isinstance(d, dict) or not isinstance(d.get('pinned'), list):\n"
+            + "            continue\n"
+            + "        st = os.stat(p)\n"
+            + "        score = (\n"
+            + "            bool(d.get('pinsCustom')),\n"
+            + "            cnt(d, 'pinned'),\n"
+            + "            cnt(d, 'folders'),\n"
+            + "            cnt(d, 'launchStats'),\n"
+            + "            cnt(d, 'displayProfiles'),\n"
+            + "            cnt(d, 'screenIconSizes'),\n"
+            + "            st.st_size,\n"
+            + "            st.st_mtime,\n"
+            + "        )\n"
+            + "        if best is None or score > best[0]:\n"
+            + "            best = (score, p)\n"
+            + "    except Exception:\n"
+            + "        pass\n"
+            + "if best:\n"
+            + "    shutil.copyfile(best[1], dest)\n",
             root.dockConfigPath
         ]
         onExited: configFile.reload()
