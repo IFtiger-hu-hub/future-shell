@@ -1,0 +1,37 @@
+singleton AppCatalog 1.0 AppCatalog.qml
+AppLauncher 1.0 AppLauncher.qml
+singleton Badges 1.0 Badges.qml
+CellSplitPopup 1.0 CellSplitPopup.qml
+singleton Config 1.0 Config.qml
+Dock 1.0 Dock.qml
+singleton DockBus 1.0 DockBus.qml
+DockIcon 1.0 DockIcon.qml
+DockMark 1.0 DockMark.qml
+DockMenuPanel 1.0 DockMenuPanel.qml
+DockOverlay 1.0 DockOverlay.qml
+singleton Favorites 1.0 Favorites.qml
+singleton FileActions 1.0 FileActions.qml
+FolderStack 1.0 FolderStack.qml
+Glass 1.0 Glass.qml
+Glyph 1.0 Glyph.qml
+singleton Glyphs 1.0 Glyphs.qml
+GroupStack 1.0 GroupStack.qml
+IconButton 1.0 IconButton.qml
+singleton Icons 1.0 Icons.qml
+singleton Ini 1.0 Ini.qml
+singleton Launch 1.0 Launch.qml
+PanelButton 1.0 PanelButton.qml
+PopMenu 1.0 PopMenu.qml
+PopoverPlate 1.0 PopoverPlate.qml
+singleton Recents 1.0 Recents.qml
+singleton Screens 1.0 Screens.qml
+Separator 1.0 Separator.qml
+SettingsPanel 1.0 SettingsPanel.qml
+SmoothWheel 1.0 SmoothWheel.qml
+singleton Tasks 1.0 Tasks.qml
+singleton Theme 1.0 Theme.qml
+singleton Thumbs 1.0 Thumbs.qml
+singleton TrashBin 1.0 TrashBin.qml
+WidgetHost 1.0 WidgetHost.qml
+singleton Widgets 1.0 Widgets.qml
+WindowPreview 1.0 WindowPreview.qml

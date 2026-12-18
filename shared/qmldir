@@ -1,0 +1,3 @@
+singleton Pinyin 1.0 Pinyin.qml
+singleton ShellBridge 1.0 ShellBridge.qml
+LiquidGooeySurface 1.0 LiquidGooeySurface.qml

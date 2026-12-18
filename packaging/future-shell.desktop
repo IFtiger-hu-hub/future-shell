@@ -1,0 +1,14 @@
+[Desktop Entry]
+Name=Future Shell
+Name[zh_CN]=Future Shell 桌面套件
+GenericName=Desktop Dock & MD3 Shell
+GenericName[zh_CN]=程序坞与 MD3 桌面托盘
+Comment=Unified macOS-style dock and Material Design 3 desktop shell for KDE Plasma Wayland
+Comment[zh_CN]=专为 KDE Plasma Wayland 打造的统一程序坞与 MD3 桌面托盘套件
+Exec=/usr/bin/future-shell
+Icon=future-shell
+Terminal=false
+Type=Application
+Categories=Utility;Qt;KDE;
+Keywords=dock;dockbar;tray;panel;quickshell;plasma;wayland;
+StartupNotify=false

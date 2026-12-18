@@ -1,0 +1,184 @@
+#!/usr/bin/bash
+set -euo pipefail
+
+APP_DIR="/usr/share/future-shell"
+
+resolve_quickshell() {
+    local candidate
+    for candidate in qs quickshell; do
+        if command -v "$candidate" >/dev/null 2>&1; then
+            readlink -f "$(command -v "$candidate")"
+            return 0
+        fi
+    done
+    if [[ -n "${HOME:-}" ]]; then
+        for candidate in "$HOME/.local/bin/qs" "$HOME/.local/bin/quickshell"; do
+            if [[ -x "$candidate" ]]; then
+                readlink -f "$candidate"
+                return 0
+            fi
+        done
+    fi
+    for candidate in /usr/local/bin/qs /usr/local/bin/quickshell; do
+        if [[ -x "$candidate" ]]; then
+            readlink -f "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+BIN="$(resolve_quickshell || true)"
+if [[ -z "$BIN" ]]; then
+    echo "future-shell: quickshell binary not found (install quickshell or add it to PATH)." >&2
+    exit 1
+fi
+
+find_running_shell() {
+    python3 - "$BIN" <<'PY'
+import json
+import os
+import subprocess
+import sys
+
+qs_bin = sys.argv[1]
+try:
+    raw = subprocess.check_output([qs_bin, "list", "--all", "--json"], stderr=subprocess.DEVNULL, text=True)
+    items = json.loads(raw)
+except Exception:
+    sys.exit(1)
+
+if not isinstance(items, list):
+    sys.exit(1)
+
+matches = []
+for idx, item in enumerate(items):
+    if not isinstance(item, dict):
+        continue
+    inst_id = str(item.get("id") or "").strip()
+    pid = item.get("pid")
+    config_path = str(item.get("config_path") or "").strip()
+    if not inst_id or pid is None or not config_path:
+        continue
+    try:
+        pid_int = int(pid)
+        os.kill(pid_int, 0)
+    except Exception:
+        continue
+    raw_dir = os.path.dirname(config_path)
+    try:
+        real_dir = os.path.dirname(os.path.realpath(config_path))
+    except Exception:
+        real_dir = raw_dir
+    is_match = (
+        (os.path.isfile(os.path.join(real_dir, "dock", "Dock.qml")) and os.path.isfile(os.path.join(real_dir, "tray", "modules", "TrayBar.qml")))
+        or os.path.basename(raw_dir) == "future-shell"
+        or os.path.basename(real_dir) == "future-shell"
+    )
+    if is_match:
+        launch_time = str(item.get("launch_time") or "")
+        matches.append((launch_time, idx, inst_id, pid_int, raw_dir))
+
+if not matches:
+    sys.exit(1)
+
+matches.sort(key=lambda x: (x[0], x[1]))
+_, _, inst_id, pid_int, raw_dir = matches[-1]
+sys.stdout.write(f"{inst_id}\t{pid_int}\t{raw_dir}\n")
+PY
+}
+
+DAEMON_MODE=0
+ARGS=()
+for arg in "$@"; do
+    case "$arg" in
+        --daemon|--no-activate)
+            DAEMON_MODE=1
+            ;;
+        *)
+            ARGS+=("$arg")
+            ;;
+    esac
+done
+
+if [[ ${#ARGS[@]} -gt 0 ]]; then
+    case "${ARGS[0]}" in
+        -h|--help|-V|--version)
+            exec "$BIN" "${ARGS[@]}"
+            ;;
+        ipc|log|kill|list|msg)
+            TARGET_DIR="$APP_DIR"
+            if RUNNING_INFO="$(find_running_shell)"; then
+                IFS=$'\t' read -r _RUNNING_ID _RUNNING_PID RUNNING_DIR <<< "$RUNNING_INFO"
+                if [[ -n "${RUNNING_DIR:-}" ]]; then
+                    TARGET_DIR="$RUNNING_DIR"
+                fi
+            fi
+            unset ELECTRON_RUN_AS_NODE ELECTRON_NO_ATTACH_CONSOLE
+            exec "$BIN" -p "$TARGET_DIR" "${ARGS[@]}"
+            ;;
+    esac
+fi
+
+RUNNING_ID=""
+RUNNING_PID=""
+RUNNING_DIR=""
+if RUNNING_INFO="$(find_running_shell)"; then
+    IFS=$'\t' read -r RUNNING_ID RUNNING_PID RUNNING_DIR <<< "$RUNNING_INFO"
+fi
+
+if [[ -n "$RUNNING_ID" ]]; then
+    if [[ "$DAEMON_MODE" -eq 1 ]]; then
+        echo "future-shell: already running (pid=$RUNNING_PID, path=$RUNNING_DIR); exiting." >&2
+        exit 0
+    fi
+    echo "future-shell: already running (pid=$RUNNING_PID, path=$RUNNING_DIR); opening settings." >&2
+    exec "$BIN" ipc -i "$RUNNING_ID" call dock openSettings ""
+fi
+
+if [[ "$BIN" != "/usr/bin/quickshell" && -n "${HOME:-}" ]]; then
+    DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    DESKTOP_FILE="$DATA_DIR/org.quickshell.future-shell.desktop"
+    EXPECTED_CONTENT="[Desktop Entry]
+Type=Application
+Name=Future Shell
+Comment=Unified Quickshell dock and MD3 desktop shell
+Icon=future-shell
+NoDisplay=true
+Exec=${BIN}
+X-KDE-Wayland-Interfaces=org_kde_plasma_window_management
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2"
+
+    CURRENT_CONTENT=""
+    if [[ -f "$DESKTOP_FILE" ]]; then
+        CURRENT_CONTENT="$(cat "$DESKTOP_FILE")"
+    fi
+
+    if [[ "$CURRENT_CONTENT" != "$EXPECTED_CONTENT" ]]; then
+        mkdir -p "$DATA_DIR"
+        printf '%s\n' "$EXPECTED_CONTENT" > "$DESKTOP_FILE"
+        if command -v update-desktop-database >/dev/null 2>&1; then
+            update-desktop-database "$DATA_DIR" >/dev/null 2>&1 || true
+        fi
+    fi
+fi
+
+unset ELECTRON_RUN_AS_NODE ELECTRON_NO_ATTACH_CONSOLE
+export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
+export MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-131072}"
+if [[ -z "${MALLOC_CONF:-}" ]]; then
+    export MALLOC_CONF="narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:0,background_thread:true"
+fi
+if [[ -z "${__EGL_VENDOR_LIBRARY_FILENAMES:-}" ]]; then
+    _egl_vendors="/usr/share/glvnd/egl_vendor.d"
+    if [[ -e "$_egl_vendors/10_nvidia.json" && -e "$_egl_vendors/50_mesa.json" ]]; then
+        for _card in /sys/class/drm/card?; do
+            if [[ "$(cat "$_card/device/boot_vga" 2>/dev/null || true)" == "1" ]] \
+                && [[ "$(basename "$(readlink -f "$_card/device/driver" 2>/dev/null || true)")" != "nvidia" ]]; then
+                export __EGL_VENDOR_LIBRARY_FILENAMES="$_egl_vendors/50_mesa.json"
+                break
+            fi
+        done
+    fi
+fi
+exec "$BIN" -n -p "$APP_DIR" ${ARGS[@]+"${ARGS[@]}"}

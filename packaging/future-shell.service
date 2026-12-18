@@ -1,0 +1,20 @@
+[Unit]
+Description=Future Shell (Unified Quickshell Dock & MD3 Desktop Shell)
+PartOf=plasma-workspace.target
+After=plasma-workspace.target plasma-kwin_wayland.service
+
+[Service]
+Type=simple
+UnsetEnvironment=ELECTRON_RUN_AS_NODE ELECTRON_NO_ATTACH_CONSOLE
+Environment=MALLOC_ARENA_MAX=2
+Environment=MALLOC_TRIM_THRESHOLD_=131072
+Environment=MALLOC_CONF=narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:0,background_thread:true
+ExecStartPre=-/usr/bin/qdbus6 org.kde.kded6 /kded org.kde.kded6.loadModule statusnotifierwatcher
+ExecStart=/usr/bin/future-shell --daemon
+KillMode=process
+OOMPolicy=continue
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=plasma-workspace.target

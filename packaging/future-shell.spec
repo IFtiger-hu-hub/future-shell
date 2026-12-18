@@ -1,0 +1,165 @@
+%global _disable_qml_requires 1
+
+Name:           future-shell
+Version:        %{?pkg_version}%{!?pkg_version:1.0.0}
+Release:        %{?pkg_release}%{!?pkg_release:1}%{?dist}
+Summary:        Unified single-process Quickshell dockbar and MD3 desktop shell for KDE Plasma Wayland
+License:        MIT
+URL:            https://github.com/IFtiger-hu-hub/future-shell
+Source0:        %{name}-%{version}.tar.gz
+
+BuildArch:      noarch
+
+Provides:       future-dockbar = %{version}-%{release}
+Provides:       md3-shell = %{version}-%{release}
+Provides:       kde-dockbar = %{version}-%{release}
+Obsoletes:      future-dockbar < 1.0.0
+Obsoletes:      md3-shell < 1.0.0
+
+Requires:       /usr/bin/bash
+Requires:       /usr/bin/python3
+Requires:       /usr/bin/kioclient
+Requires:       /usr/bin/qdbus6
+Requires:       /usr/bin/gdbus
+Requires:       /usr/bin/dbus-monitor
+Requires:       /usr/bin/kscreen-doctor
+Requires:       /usr/bin/busctl
+Requires:       (plasma6-workspace or plasma-workspace)
+
+Recommends:     (python3-dbus-python or python3-dbus)
+Recommends:     (python3-Pillow or python3-pillow)
+Recommends:     wl-clipboard
+Recommends:     kdialog
+Recommends:     inotify-tools
+Recommends:     brightnessctl
+Recommends:     power-profiles-daemon
+Recommends:     NetworkManager
+Suggests:       quickshell
+
+%description
+Single-process Quickshell desktop suite for KDE Plasma Wayland combining a
+macOS-style dockbar (dock/) and a Material Design 3 system tray, Quick Settings,
+Virtual Desktop switcher, Notification Center, and Win+V Clipboard (tray/),
+backed by a shared core layer (shared/) and a single resident Python helper.
+
+%prep
+%setup -q -n %{name}-%{version}
+
+%build
+# Pure QML, Python, and Bash; nothing to compile.
+
+%install
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/shared
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/shared/shaders
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/shared/helper
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/dock
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/dock/widgets
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/tray
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/tray/theme
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/tray/services
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/tray/components
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/tray/modules
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/tray/assets/fonts
+install -d -m 0755 %{buildroot}%{_bindir}
+install -d -m 0755 %{buildroot}%{_userunitdir}
+install -d -m 0755 %{buildroot}%{_datadir}/applications
+install -d -m 0755 %{buildroot}%{_datadir}/icons/hicolor/scalable/apps
+
+install -m 0644 shell.qml %{buildroot}%{_datadir}/future-shell/shell.qml
+install -m 0644 shared/qmldir shared/*.qml %{buildroot}%{_datadir}/future-shell/shared/
+if compgen -G "shared/shaders/*.qsb" >/dev/null; then
+    install -m 0644 shared/shaders/*.qsb %{buildroot}%{_datadir}/future-shell/shared/shaders/
+fi
+for py in shell-helper.py capture-window.py kwin-shade.py extract_seed.py; do
+    install -m 0755 "shared/helper/${py}" "%{buildroot}%{_datadir}/future-shell/shared/helper/${py}"
+    sed -i '1s|^#!/usr/bin/env python3$|#!/usr/bin/python3|' "%{buildroot}%{_datadir}/future-shell/shared/helper/${py}"
+done
+
+install -m 0644 dock/qmldir dock/*.qml %{buildroot}%{_datadir}/future-shell/dock/
+if compgen -G "dock/widgets/*.qml" >/dev/null; then
+    install -m 0644 dock/widgets/*.qml %{buildroot}%{_datadir}/future-shell/dock/widgets/
+fi
+
+install -m 0644 tray/theme/qmldir tray/theme/*.qml %{buildroot}%{_datadir}/future-shell/tray/theme/
+install -m 0644 tray/services/qmldir tray/services/*.qml %{buildroot}%{_datadir}/future-shell/tray/services/
+install -m 0644 tray/components/*.qml %{buildroot}%{_datadir}/future-shell/tray/components/
+install -m 0644 tray/modules/*.qml %{buildroot}%{_datadir}/future-shell/tray/modules/
+if compgen -G "tray/assets/fonts/*.ttf" >/dev/null; then
+    install -m 0644 tray/assets/fonts/*.ttf %{buildroot}%{_datadir}/future-shell/tray/assets/fonts/
+fi
+
+install -m 0755 packaging/future-shell %{buildroot}%{_bindir}/future-shell
+install -m 0644 packaging/future-shell.service %{buildroot}%{_userunitdir}/future-shell.service
+install -m 0644 packaging/future-shell.desktop %{buildroot}%{_datadir}/applications/future-shell.desktop
+install -m 0644 packaging/org.quickshell.future-shell.desktop %{buildroot}%{_datadir}/applications/org.quickshell.future-shell.desktop
+install -m 0644 packaging/future-shell.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/future-shell.svg
+
+%post
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+fi
+if command -v systemctl >/dev/null 2>&1; then
+    systemctl --global disable future-dockbar.service md3-shell.service >/dev/null 2>&1 || :
+    systemctl --global enable future-shell.service >/dev/null 2>&1 || :
+    for uid_dir in /run/user/[0-9]*; do
+        [ -S "${uid_dir}/bus" ] || continue
+        uid="${uid_dir##*/}"
+        user="$(id -nu "$uid" 2>/dev/null || :)"
+        [ -n "$user" ] || continue
+        systemctl --user -M "${user}@" stop future-dockbar.service md3-shell.service >/dev/null 2>&1 || :
+        systemctl --user -M "${user}@" disable future-dockbar.service md3-shell.service >/dev/null 2>&1 || :
+        systemctl --user -M "${user}@" daemon-reload >/dev/null 2>&1 || :
+        systemctl --user -M "${user}@" enable future-shell.service >/dev/null 2>&1 || :
+        if [ "$1" -eq 1 ]; then
+            systemctl --user -M "${user}@" restart future-shell.service >/dev/null 2>&1 || :
+        elif [ "$1" -gt 1 ]; then
+            systemctl --user -M "${user}@" try-restart future-shell.service >/dev/null 2>&1 || :
+        fi
+    done
+fi
+
+%preun
+if [ "$1" -eq 0 ] && command -v systemctl >/dev/null 2>&1; then
+    for uid_dir in /run/user/[0-9]*; do
+        [ -S "${uid_dir}/bus" ] || continue
+        uid="${uid_dir##*/}"
+        user="$(id -nu "$uid" 2>/dev/null || :)"
+        [ -n "$user" ] || continue
+        systemctl --user -M "${user}@" stop future-shell.service >/dev/null 2>&1 || :
+    done
+    systemctl --global disable future-shell.service >/dev/null 2>&1 || :
+fi
+
+%postun
+if command -v update-desktop-database >/dev/null 2>&1; then
+    update-desktop-database %{_datadir}/applications >/dev/null 2>&1 || :
+fi
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    gtk-update-icon-cache -f -t %{_datadir}/icons/hicolor >/dev/null 2>&1 || :
+fi
+if command -v systemctl >/dev/null 2>&1; then
+    for uid_dir in /run/user/[0-9]*; do
+        [ -S "${uid_dir}/bus" ] || continue
+        uid="${uid_dir##*/}"
+        user="$(id -nu "$uid" 2>/dev/null || :)"
+        [ -n "$user" ] || continue
+        systemctl --user -M "${user}@" daemon-reload >/dev/null 2>&1 || :
+    done
+fi
+
+%files
+%doc README.md
+%{_bindir}/future-shell
+%{_datadir}/future-shell/
+%{_userunitdir}/future-shell.service
+%{_datadir}/applications/future-shell.desktop
+%{_datadir}/applications/org.quickshell.future-shell.desktop
+%{_datadir}/icons/hicolor/scalable/apps/future-shell.svg
+
+%changelog
+* Fri Dec 18 2026 Future Shell Maintainers - 1.0.0-1
+- Initial unified single-process `future-shell` release merging `future-dockbar` and `md3-shell` into one `ShellRoot`, one `shared/` layer, and one resident Python helper (`shell-helper.py`), with P1 idle-hide `DockOverlay`, native gradient `Wallpaper`, and settled-direct `LiquidGooeySurface` rendering.
