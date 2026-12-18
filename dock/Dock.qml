@@ -910,9 +910,9 @@ PanelWindow {
         }
         hoverCloseTimer.stop();
         hoverPreviewTimer.stop();
-        groupToken = icon.appId;
         groupAnchor = icon;
         groupSnap = captureAnchor(icon);
+        groupToken = icon.appId;
         groupPinned = pin;
         folderPinned = false;
         previewPinned = false;
@@ -947,9 +947,9 @@ PanelWindow {
         }
         hoverCloseTimer.stop();
         hoverPreviewTimer.stop();
-        folderPath = icon.appId;
         folderAnchor = icon;
         folderSnap = captureAnchor(icon);
+        folderPath = icon.appId;
         folderPinned = pin;
         groupPinned = false;
         previewPinned = false;
@@ -1501,9 +1501,9 @@ PanelWindow {
             return;
         lastPopupSwitchMs = Date.now();
         hoverCloseTimer.stop();
-        previewAppId = icon.taskKey || Tasks.key(icon.appId);
         previewAnchor = icon;
         previewSnap = captureAnchor(icon);
+        previewAppId = icon.taskKey || Tasks.key(icon.appId);
         previewPinned = pinned !== false;
         folderPinned = false;
         groupPinned = false;

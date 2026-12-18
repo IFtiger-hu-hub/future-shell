@@ -2,7 +2,7 @@
 set -euo pipefail
 
 VERSION="1.0.0"
-RELEASE="4"
+RELEASE="5"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in

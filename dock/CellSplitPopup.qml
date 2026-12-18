@@ -71,20 +71,21 @@ Item {
 
     readonly property real restIconSpan: latchedIconSpan > 8 ? latchedIconSpan : sampleIconSpan()
     readonly property real activeIconSpan: (dispIconSpan > 8 && isFinite(dispIconSpan)) ? dispIconSpan : restIconSpan
-    readonly property real budSize: Math.max(20.0, activeIconSpan * 0.76)
-    readonly property real closedGap: -(budSize + 2.5)
 
-    property real curGap: closedGap
+    property real curGap: -35.0
     property real curAlongC: 200
-    property real curAcross: budSize
-    property real curAlong: budSize
+    property real curAcross: 32.0
+    property real curAlong: 32.0
+    property bool _hasVisualMass: false
+    property bool _syncQueued: false
+    property bool _inSync: false
     property int _warmFrames: 0
     property bool springRunning: false
 
     readonly property real bulgeOut: curGap + curAcross
     readonly property real bulgeMix: Math.max(0.0, Math.min(1.0, (bulgeOut + 2.0) / 26.0))
     readonly property bool hasCustomSnap: !!(anchorSnapshot && anchorSnapshot.valid && anchorSnapshot.custom)
-    readonly property bool alive: open || springRunning || bulgeOut > -2.0 || Math.abs(recoilAmp) > 0.03
+    readonly property bool alive: open || springRunning || _hasVisualMass
     readonly property Item popupItem: contentLoader.item
     readonly property string edge: (hasCustomSnap && anchorSnapshot.edge)
         ? anchorSnapshot.edge
@@ -94,7 +95,8 @@ Item {
 
     readonly property real pw: popupItem ? Math.max(80, popupItem.width) : 0
     readonly property real ph: popupItem ? Math.max(60, popupItem.height) : 0
-    readonly property bool ready: alive && width > 1 && height > 1 && !!popupItem
+    // Decoupled from `alive`/`bulgeOut` so `syncFromPhysics()` updating `curGap`/`curAcross` NEVER forms a binding loop!
+    readonly property bool ready: width > 1 && height > 1 && !!popupItem
         && (typeof popupItem.windows === "undefined" || popupItem.windows.length > 0) && pw > 1 && ph > 1
     readonly property bool animating: springRunning || glideRunning
     readonly property bool settled: open && !springRunning && !glideRunning
@@ -173,8 +175,9 @@ Item {
         return py + ph;
     }
     readonly property real restGap: ready ? Math.max(14, outDir * (restEdgeAcross - rimCoord)) : effectiveGap
-    readonly property real targetAcross: ready ? (vertical ? pw : ph) : budSize
-    readonly property real targetAlong: ready ? (vertical ? ph : pw) : budSize
+    // Decoupled from `dispIconSpan`/`budSize` so `snapDisplayToTargets()` NEVER forms a binding loop on `targetAcross`!
+    readonly property real targetAcross: ready ? (vertical ? pw : ph) : 32.0
+    readonly property real targetAlong: ready ? (vertical ? ph : pw) : 32.0
 
     function snapDisplayToTargets() {
         dispAnchorAlong = restAnchorAlong;
@@ -194,10 +197,24 @@ Item {
         glideRunning = false;
     }
 
+    function scheduleSync() {
+        if (root._syncQueued)
+            return;
+        root._syncQueued = true;
+        Qt.callLater(() => {
+            root._syncQueued = false;
+            if (root.open || root.springRunning || root._hasVisualMass)
+                root.syncFromPhysics();
+        });
+    }
+
     function triggerGlideOrSnap() {
-        if (!ready || !open || dispAnchorAlong <= 0 || dispCenterAlong <= 0 || dispAcross <= 0 || dispAlong <= 0 || dispCornerRadius <= 0 || dispGap <= 0 || sUnfold < 0.22) {
+        if (!ready || !open)
+            return;
+        if (dispAnchorAlong <= 0 || dispCenterAlong <= 0 || dispAcross <= 40 || dispAlong <= 40 || dispCornerRadius <= 0 || dispGap <= 0 || sUnfold < 0.22) {
             snapDisplayToTargets();
-            syncFromPhysics();
+            if (!springRunning)
+                scheduleSync();
             return;
         }
         glideRunning = true;
@@ -208,31 +225,39 @@ Item {
     property real liveKBar: 20.5
 
     function syncFromPhysics() {
-        const st = root._phys;
-        root.sEmerge = st.e;
-        root.sUnfold = st.u;
-        root.recoilAmp = st.rec;
+        if (root._inSync)
+            return;
+        root._inSync = true;
+        try {
+            const st = root._phys;
+            root.sEmerge = st.e;
+            root.sUnfold = st.u;
+            root.recoilAmp = st.rec;
 
-        const anc = (root.dispAnchorAlong > 0 && isFinite(root.dispAnchorAlong)) ? root.dispAnchorAlong : root.restAnchorAlong;
-        const iSpan = (root.dispIconSpan > 8 && isFinite(root.dispIconSpan)) ? root.dispIconSpan : root.restIconSpan;
-        const ctr = (root.dispCenterAlong > 0 && isFinite(root.dispCenterAlong)) ? root.dispCenterAlong : root.restCenterAlong;
-        const acr = (root.dispAcross > 0 && isFinite(root.dispAcross)) ? root.dispAcross : root.targetAcross;
-        const aln = (root.dispAlong > 0 && isFinite(root.dispAlong)) ? root.dispAlong : root.targetAlong;
-        const rad = (root.dispCornerRadius > 0 && isFinite(root.dispCornerRadius)) ? root.dispCornerRadius : root.cornerRadius;
-        const gapT = (root.dispGap > 0 && isFinite(root.dispGap)) ? root.dispGap : root.restGap;
-        const glideVel = root.glideRunning ? root.vDispCenter : 0.0;
+            const anc = (root.dispAnchorAlong > 0 && isFinite(root.dispAnchorAlong)) ? root.dispAnchorAlong : root.restAnchorAlong;
+            const iSpan = (root.dispIconSpan > 8 && isFinite(root.dispIconSpan)) ? root.dispIconSpan : root.restIconSpan;
+            const ctr = (root.dispCenterAlong > 0 && isFinite(root.dispCenterAlong)) ? root.dispCenterAlong : root.restCenterAlong;
+            const acr = (root.dispAcross > 40 && isFinite(root.dispAcross)) ? root.dispAcross : root.targetAcross;
+            const aln = (root.dispAlong > 40 && isFinite(root.dispAlong)) ? root.dispAlong : root.targetAlong;
+            const rad = (root.dispCornerRadius > 0 && isFinite(root.dispCornerRadius)) ? root.dispCornerRadius : root.cornerRadius;
+            const gapT = (root.dispGap > 0 && isFinite(root.dispGap)) ? root.dispGap : root.restGap;
+            const glideVel = root.glideRunning ? root.vDispCenter : 0.0;
 
-        const wallHalf = Math.max(14.0, aln * 0.5 - rad * 0.52);
-        const br = FluidPhysics.evalBridgeForIcon(st, iSpan, wallHalf, 1.0, root.open);
-        root.liveNeckR = br.liveNeckR;
-        root.liveKBody = br.liveKBody;
-        root.liveKBar = br.liveKBar;
+            const wallHalf = Math.max(14.0, aln * 0.5 - rad * 0.52);
+            const br = FluidPhysics.evalBridgeForIcon(st, iSpan, wallHalf, 1.0, root.open);
+            root.liveNeckR = br.liveNeckR;
+            root.liveKBody = br.liveKBody;
+            root.liveKBar = br.liveKBar;
 
-        const k = FluidPhysics.computeKinematics(st, root.open, br.budSize, anc, ctr, acr, aln, gapT, 1.0, Config.morphFeel, glideVel);
-        root.curGap = k.curGap;
-        root.curAcross = k.curAcross;
-        root.curAlong = k.curAlong;
-        root.curAlongC = k.curAlongC;
+            const k = FluidPhysics.computeKinematics(st, root.open, br.budSize, anc, ctr, acr, aln, gapT, 1.0, Config.morphFeel, glideVel);
+            root.curGap = k.curGap;
+            root.curAcross = k.curAcross;
+            root.curAlong = k.curAlong;
+            root.curAlongC = k.curAlongC;
+            root._hasVisualMass = (k.curGap + k.curAcross) > -2.0 || Math.abs(st.rec) > 0.03;
+        } finally {
+            root._inSync = false;
+        }
     }
 
     readonly property real uProgress: {
@@ -364,6 +389,7 @@ Item {
 
     function snapToClosed() {
         FluidPhysics.resetClosed(_phys);
+        _hasVisualMass = false;
         snapDisplayToTargets();
         syncFromPhysics();
     }
@@ -453,18 +479,14 @@ Item {
 
     onReadyChanged: {
         if (ready && (open || springRunning)) {
-            if (open && sEmerge <= 0.02) {
-                latchAnchor();
+            latchAnchor();
+            if (!open || sUnfold < 0.22 || dispAcross <= 40 || dispAlong <= 40) {
                 snapDisplayToTargets();
                 _warmFrames = Math.max(_warmFrames, 2);
-                syncFromPhysics();
-                return;
+            } else {
+                glideRunning = true;
             }
-            if (open && latchedAnchorAlong <= 0)
-                latchAnchor();
-            if (open && dispAnchorAlong <= 0)
-                snapDisplayToTargets();
-            syncFromPhysics();
+            scheduleSync();
         }
     }
 
@@ -576,8 +598,8 @@ Item {
         id: gooSurface
         anchors.fill: parent
         z: 1
-        visible: root.ready
-        active: root.ready
+        visible: root.ready && root.alive
+        active: root.ready && root.alive
         animating: root.animating
         hasContent: true
 

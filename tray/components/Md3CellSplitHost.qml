@@ -67,13 +67,12 @@ Item {
         ? latchedIconSpan
         : (anchorIconSpan > 8 ? anchorIconSpan : ThemeState.sc(38))
     readonly property real activeIconSpan: (dispIconSpan > 8 && isFinite(dispIconSpan)) ? dispIconSpan : resolvedIconSpan
-    readonly property real budSize: Math.max(ThemeState.sc(20), activeIconSpan * 0.76)
-    readonly property real closedGap: -(budSize + ThemeState.sc(2.5))
 
-    property real curGap: closedGap
+    property real curGap: -35.0
     property real curAlongC: 200
-    property real curAcross: budSize
-    property real curAlong: budSize
+    property real curAcross: 32.0
+    property real curAlong: 32.0
+    property bool _hasVisualMass: false
     property int _warmFrames: 0
     property bool springRunning: false
     property bool _inKinematics: false
@@ -81,12 +80,12 @@ Item {
     property bool _kinematicsQueued: false
 
     readonly property real bulgeOut: curGap + curAcross
-    readonly property bool alive: open || springRunning || bulgeOut > -2.0 || Math.abs(recoilAmp) > 0.03
+    readonly property bool alive: open || springRunning || _hasVisualMass
     readonly property string edge: latchedEdge !== "" ? latchedEdge : (anchorEdge !== "" ? anchorEdge : "right")
     readonly property bool vertical: edge === "left" || edge === "right"
     readonly property real pw: Math.max(80, panelWidth)
     readonly property real ph: Math.max(60, panelHeight)
-    readonly property bool ready: alive && width > 1 && height > 1
+    readonly property bool ready: width > 1 && height > 1
     readonly property bool animating: springRunning || glideRunning
     readonly property bool settled: open && !springRunning && !glideRunning
 
@@ -237,6 +236,7 @@ Item {
             root.curAcross = k.curAcross;
             root.curAlong = k.curAlong;
             root.curAlongC = k.curAlongC;
+            root._hasVisualMass = (k.curGap + k.curAcross) > -2.0 || Math.abs(st.rec) > 0.03;
         } finally {
             root._inKinematics = false;
             if (root._pendingKinematics) {
@@ -424,6 +424,7 @@ Item {
 
     function snapToClosed() {
         FluidPhysics.resetClosed(_phys);
+        _hasVisualMass = false;
         snapDisplayToTargets();
         syncFromPhysics();
     }
@@ -547,8 +548,8 @@ Item {
     LiquidGooeySurface {
         id: gooSurface
         anchors.fill: parent
-        visible: root.ready
-        active: root.ready
+        visible: root.ready && root.alive
+        active: root.ready && root.alive
         animating: root.animating
         hasContent: true
 

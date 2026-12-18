@@ -2,7 +2,7 @@
 
 Name:           future-shell
 Version:        %{?pkg_version}%{!?pkg_version:1.0.0}
-Release:        %{?pkg_release}%{!?pkg_release:4}%{?dist}
+Release:        %{?pkg_release}%{!?pkg_release:5}%{?dist}
 Summary:        Unified single-process Quickshell dockbar and MD3 desktop shell for KDE Plasma Wayland
 License:        MIT
 URL:            https://github.com/IFtiger-hu-hub/future-shell
@@ -164,6 +164,9 @@ fi
 %{_datadir}/icons/hicolor/scalable/apps/future-shell.svg
 
 %changelog
+* Fri Dec 18 2026 Future Shell Maintainers - 1.0.0-5
+- Fix QML binding loops on `bulgeOut` and `targetAcross` in `CellSplitPopup.qml` and `Md3CellSplitHost.qml` that broke `targetAcross` evaluation and squashed Dock group/folder popups vertically, and ensure `Dock.qml` updates popup anchors before `splitKey`.
+
 * Fri Dec 18 2026 Future Shell Maintainers - 1.0.0-4
 - Permanently-bridged soothing viscous fluid meniscus engine (`FluidPhysics.js`, `meniscus_gooey.frag.qsb` v4): bridge waist & C2 U-cove fillets scale proportionally with the source icon's own width (`iconSpan`), full tangential end-cap meniscus wrap on top/bottom/end icons (e.g. top-right 9-dot Launcher), and synced A/B/C fluid presets (`舒缓Q弹` / `慢流凝脂` / `灵动果冻`) selectable in both Dock Settings and Tray Settings.
 
