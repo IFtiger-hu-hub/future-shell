@@ -197,6 +197,7 @@ Singleton {
     readonly property color shadow: glassLight ? Qt.rgba(0, 0, 0, 0.18) : Qt.rgba(0, 0, 0, 0.48)
     readonly property color knob: Qt.rgba(1, 1, 1, 0.98)
     readonly property string uiFont: "Noto Sans"
+    readonly property string symbolFont: ThemeState.iconFont
 
     // Popover surface & interactive tokens
     readonly property color popoverTop: {

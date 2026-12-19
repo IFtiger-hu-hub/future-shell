@@ -2,7 +2,7 @@
 
 Name:           future-shell
 Version:        %{?pkg_version}%{!?pkg_version:1.0.0}
-Release:        %{?pkg_release}%{!?pkg_release:5}%{?dist}
+Release:        %{?pkg_release}%{!?pkg_release:6}%{?dist}
 Summary:        Unified single-process Quickshell dockbar and MD3 desktop shell for KDE Plasma Wayland
 License:        MIT
 URL:            https://github.com/IFtiger-hu-hub/future-shell
@@ -164,6 +164,9 @@ fi
 %{_datadir}/icons/hicolor/scalable/apps/future-shell.svg
 
 %changelog
+* Sat Dec 19 2026 Future Shell Maintainers - 1.0.0-6
+- Add modular Dockbar Widgets system (`WidgetService.qml`, `WidgetHost.qml`, `Widgets.qml`) with three default `2x1` (`2 * iconSize + 1 * iconSpacing`, auto-transposed to `1x2` on vertical Docks, extensible `1x1` / `2x1` / `3x1`) cards and C2 liquid meniscus detail popups: `时间` (`Clock.qml` + `ClockPopup.qml` world clocks/timer/stopwatch), `天气` (`Weather.qml` + `WeatherPopup.qml` zero-key Open-Meteo + IP auto-location + city search + disk cache), and `日历` (`Calendar.qml` + `CalendarPopup.qml` interactive month calendar with offline 1900-2100 Chinese lunar & 24 solar terms).
+
 * Fri Dec 18 2026 Future Shell Maintainers - 1.0.0-5
 - Fix QML binding loops on `bulgeOut` and `targetAcross` in `CellSplitPopup.qml` and `Md3CellSplitHost.qml` that broke `targetAcross` evaluation and squashed Dock group/folder popups vertically, and ensure `Dock.qml` updates popup anchors before `splitKey`.
 

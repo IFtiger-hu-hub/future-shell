@@ -4,27 +4,70 @@ import Quickshell
 import Quickshell.Io
 import QtQuick
 
-// widgets/*.qml are optional dock cells. A file is picked up when it starts
-// with a `// widget: 名字` line. Each one is an Item; implicitWidth is the
-// cell width. Enable it from the settings panel.
+// widgets/*.qml are modular dock cells (default 2x1: 2 * iconSize + 1 * iconSpacing).
+// A file is discovered when it starts with `// widget: 名称` (and optional `// span: 2`, `// desc: ...`).
 Singleton {
     id: root
 
-    property var available: []
+    property var available: [
+        { id: "Clock",    title: "时间", defaultSpan: 2, desc: "实时时钟 · 世界时间 · 倒计时与秒表" },
+        { id: "Weather",  title: "天气", defaultSpan: 2, desc: "实时天气 · 逐时与 7 日预报 · 城市搜索" },
+        { id: "Calendar", title: "日历", defaultSpan: 2, desc: "公历与农历节气 · 交互式月历面板" }
+    ]
 
     readonly property string dir: {
         const url = Qt.resolvedUrl("widgets").toString();
         return decodeURIComponent(url.replace(/^file:\/\//, ""));
     }
 
+    readonly property var orderedAvailable: {
+        Config.widgetOrder;
+        const list = Array.isArray(root.available) ? root.available.slice() : [];
+        const ord = Array.isArray(Config.widgetOrder) ? Config.widgetOrder : ["Clock", "Weather", "Calendar"];
+        list.sort((a, b) => {
+            const ia = ord.indexOf(a.id);
+            const ib = ord.indexOf(b.id);
+            if (ia >= 0 && ib >= 0) return ia - ib;
+            if (ia >= 0) return -1;
+            if (ib >= 0) return 1;
+            return String(a.id).localeCompare(String(b.id));
+        });
+        return list;
+    }
+
     readonly property var enabledIds: {
         Config.widgets;
+        Config.widgetOrder;
         const out = [];
-        for (const widget of root.available) {
+        for (const widget of root.orderedAvailable) {
             if (Config.widgetOn(widget.id))
                 out.push(widget.id);
         }
         return out;
+    }
+
+    readonly property int totalEnabledUnits: {
+        Config.widgets;
+        Config.widgetSpans;
+        let sum = 0;
+        for (const widget of root.orderedAvailable) {
+            if (Config.widgetOn(widget.id))
+                sum += Config.widgetSpanFor(widget.id, widget.defaultSpan || 2);
+        }
+        return sum;
+    }
+
+    function metaFor(id) {
+        for (const widget of root.available) {
+            if (widget.id === id)
+                return widget;
+        }
+        return null;
+    }
+
+    function defaultSpanFor(id) {
+        const m = metaFor(id);
+        return (m && m.defaultSpan >= 1 && m.defaultSpan <= 3) ? m.defaultSpan : 2;
     }
 
     function sourceFor(id) {
@@ -32,11 +75,12 @@ Singleton {
     }
 
     function titleFor(id) {
-        for (const widget of root.available) {
-            if (widget.id === id)
-                return widget.title;
-        }
-        return id;
+        const m = metaFor(id);
+        return m ? m.title : id;
+    }
+
+    function hasPopupFor(id) {
+        return id === "Clock" || id === "Weather" || id === "Calendar";
     }
 
     readonly property string scanner:
@@ -47,21 +91,29 @@ Singleton {
         + "for name in sorted(os.listdir(d)):\n"
         + "    if not name.endswith('.qml') or name.startswith('.'):\n"
         + "        continue\n"
-        + "    title = name[:-4]\n"
+        + "    wid = name[:-4]\n"
+        + "    title = wid\n"
+        + "    span = 2\n"
+        + "    desc = ''\n"
         + "    path = os.path.join(d, name)\n"
         + "    try:\n"
-        + "        fh = open(path, encoding='utf-8')\n"
+        + "        with open(path, encoding='utf-8') as fh:\n"
+        + "            for i, line in enumerate(fh):\n"
+        + "                if i > 18:\n"
+        + "                    break\n"
+        + "                s = line.strip()\n"
+        + "                if s.startswith('// widget:'):\n"
+        + "                    title = s.split(':', 1)[1].strip() or title\n"
+        + "                elif s.startswith('// span:'):\n"
+        + "                    try:\n"
+        + "                        span = max(1, min(3, int(s.split(':', 1)[1].strip())))\n"
+        + "                    except Exception:\n"
+        + "                        pass\n"
+        + "                elif s.startswith('// desc:'):\n"
+        + "                    desc = s.split(':', 1)[1].strip()\n"
         + "    except OSError:\n"
         + "        continue\n"
-        + "    with fh:\n"
-        + "        for i, line in enumerate(fh):\n"
-        + "            if i > 16:\n"
-        + "                break\n"
-        + "            s = line.strip()\n"
-        + "            if s.startswith('// widget:'):\n"
-        + "                title = s.split(':', 1)[1].strip() or title\n"
-        + "                break\n"
-        + "    print(name[:-4] + '\\t' + title)\n"
+        + "    print(f'{wid}\\t{title}\\t{span}\\t{desc}')\n"
 
     function rescan() {
         scan.running = false;
@@ -78,13 +130,16 @@ Singleton {
                 for (const line of this.text.split("\n")) {
                     if (line.trim() === "")
                         continue;
-                    const tab = line.indexOf("\t");
-                    const id = tab < 0 ? line.trim() : line.slice(0, tab).trim();
-                    const title = tab < 0 ? id : line.slice(tab + 1).trim();
+                    const parts = line.split("\t");
+                    const id = (parts[0] || "").trim();
+                    const title = (parts[1] || id).trim();
+                    const span = Math.max(1, Math.min(3, parseInt(parts[2] || "2", 10) || 2));
+                    const desc = (parts[3] || "").trim();
                     if (id !== "")
-                        rows.push({ id: id, title: title || id });
+                        rows.push({ id: id, title: title || id, defaultSpan: span, desc: desc });
                 }
-                root.available = rows;
+                if (rows.length > 0)
+                    root.available = rows;
             }
         }
     }

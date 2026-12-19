@@ -30,6 +30,8 @@ PanelWindow {
             return "folder";
         if (dockView.groupOpen)
             return "group";
+        if (dockView.widgetOpen && dockView.activeWidgetId !== "")
+            return "widget";
         if (dockView.launcherOpen)
             return "launcher";
         if (dockView.settingsHere)
@@ -37,7 +39,11 @@ PanelWindow {
         return "";
     }
     property string latchedKind: ""
+    property string latchedWidgetId: ""
     readonly property string effectiveKind: activeKind !== "" ? activeKind : latchedKind
+    readonly property string effectiveWidgetId: (dockView && dockView.widgetOpen && dockView.activeWidgetId !== "")
+        ? dockView.activeWidgetId
+        : latchedWidgetId
 
     onActiveKindChanged: {
         if (activeKind !== "") {
@@ -45,6 +51,8 @@ PanelWindow {
                 ThemeState.closePopups();
             const switching = latchedKind !== "" && latchedKind !== activeKind;
             latchedKind = activeKind;
+            if (activeKind === "widget" && dockView && dockView.activeWidgetId !== "")
+                latchedWidgetId = dockView.activeWidgetId;
             surface.resetDismissGrace();
             if (overlay.modalOverlay) {
                 if (switching) {
@@ -67,6 +75,7 @@ PanelWindow {
         dockView.settingsHere
         || dockView.menuOpen
         || dockView.launcherOpen
+        || dockView.widgetOpen
         || (dockView.folderOpen && dockView.folderPinned)
         || (dockView.groupOpen && dockView.groupPinned)
         || (dockView.previewOpen && dockView.previewPinned)
@@ -93,9 +102,17 @@ PanelWindow {
     onFocusGrabPulseChanged: syncKbFocus()
     onModalOverlayChanged: {
         syncKbFocus();
-        if (modalOverlay && (activeKind === "folder" || activeKind === "group")) {
+        if (modalOverlay && (activeKind === "folder" || activeKind === "group" || activeKind === "widget")) {
             focusGrabPulse = true;
             focusPulseTimer.restart();
+        }
+    }
+
+    Connections {
+        target: dockView
+        function onActiveWidgetIdChanged() {
+            if (dockView && dockView.widgetOpen && dockView.activeWidgetId !== "")
+                overlay.latchedWidgetId = dockView.activeWidgetId;
         }
     }
 
@@ -207,7 +224,7 @@ PanelWindow {
             if (activeFocus)
                 hadSurfaceFocus = true;
             else if (overlay.modalOverlay && hadSurfaceFocus && graceExpired && overlay.dockView
-                    && !overlay.dockView.overIcons && !overlay.dockView.overPreview && !recentWheelPreview
+                    && !overlay.dockView.overIcons && !overlay.dockView.overPreview && !overlay.dockView.overWidget && !recentWheelPreview
                     && (Date.now() - overlay.dockView.lastPopupSwitchMs) > 280)
                 overlay.dockView.dismissPopups();
         }
@@ -308,8 +325,10 @@ PanelWindow {
             idleUnloadMs: 12000
             positionFromHost: true
             onKeepAliveChanged: {
-                if (!keepAlive && !alive && overlay.activeKind === "")
+                if (!keepAlive && !alive && overlay.activeKind === "") {
                     overlay.latchedKind = "";
+                    overlay.latchedWidgetId = "";
+                }
             }
             anchorItem: {
                 if (!overlay.dockView)
@@ -319,6 +338,7 @@ PanelWindow {
                 case "launcher": return !overlay.dockView.launcherCustomAnchor ? overlay.dockView.launcherAnchor : null;
                 case "folder": return overlay.dockView.folderAnchor;
                 case "group": return overlay.dockView.groupAnchor;
+                case "widget": return overlay.dockView.widgetAnchor;
                 case "preview": return overlay.dockView.previewAnchor;
                 case "menu": return overlay.dockView.menuAnchor;
                 default: return null;
@@ -332,6 +352,7 @@ PanelWindow {
                 case "launcher": return overlay.dockView.launcherSnap;
                 case "folder": return overlay.dockView.folderSnap;
                 case "group": return overlay.dockView.groupSnap;
+                case "widget": return overlay.dockView.widgetSnap;
                 case "preview": return overlay.dockView.previewSnap;
                 case "menu": return overlay.dockView.menuSnap;
                 default: return null;
@@ -359,6 +380,7 @@ PanelWindow {
                     : "launcher-dock";
                 case "folder": return "folder:" + overlay.dockView.folderPath;
                 case "group": return "group:" + overlay.dockView.groupToken;
+                case "widget": return "widget:" + overlay.effectiveWidgetId;
                 case "preview": return "preview:" + overlay.dockView.previewAppId;
                 case "menu": return "menu:" + overlay.dockView.menuKind + ":" + overlay.dockView.menuAppId + ":" + overlay.dockView.menuSeq;
                 default: return "";
@@ -368,7 +390,8 @@ PanelWindow {
                 switch (overlay.effectiveKind) {
                 case "settings":
                 case "launcher": return 24;
-                case "group": return 22;
+                case "group":
+                case "widget": return 22;
                 case "folder": return 20;
                 case "preview": return 18;
                 case "menu": return 16;
@@ -382,6 +405,12 @@ PanelWindow {
                 case "launcher": return launcherComp;
                 case "folder": return folderComp;
                 case "group": return groupComp;
+                case "widget":
+                    if (overlay.effectiveWidgetId === "Weather")
+                        return weatherWidgetComp;
+                    if (overlay.effectiveWidgetId === "Calendar")
+                        return calendarWidgetComp;
+                    return clockWidgetComp;
                 case "preview": return previewComp;
                 case "menu": return menuComp;
                 default: return null;
@@ -422,6 +451,30 @@ PanelWindow {
                 token: overlay.dockView ? overlay.dockView.groupToken : ""
                 anchorItem: overlay.dockView ? overlay.dockView.groupAnchor : null
                 interactiveOpen: popupHost.open && overlay.activeKind === "group"
+            }
+        }
+
+        Component {
+            id: clockWidgetComp
+            ClockPopup {
+                dockView: overlay.dockView
+                opened: popupHost.open && overlay.activeKind === "widget" && overlay.effectiveWidgetId === "Clock"
+            }
+        }
+
+        Component {
+            id: weatherWidgetComp
+            WeatherPopup {
+                dockView: overlay.dockView
+                opened: popupHost.open && overlay.activeKind === "widget" && overlay.effectiveWidgetId === "Weather"
+            }
+        }
+
+        Component {
+            id: calendarWidgetComp
+            CalendarPopup {
+                dockView: overlay.dockView
+                opened: popupHost.open && overlay.activeKind === "widget" && overlay.effectiveWidgetId === "Calendar"
             }
         }
 

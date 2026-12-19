@@ -1517,7 +1517,7 @@ Item {
 
             Section {
                 title: "小组件"
-                description: "把带 // widget: 名称 头注释的 QML 放进 widgets/ 目录即可出现在这里"
+                description: "默认采用 2×1 卡片规格（2 个图标 + 1 个间距宽度，垂直程序坞自动转置为 1×2），点击卡片展开流体详情面板"
                 actionText: "重新扫描"
                 actionIcon: "refresh"
                 onAction: {
@@ -1526,7 +1526,7 @@ Item {
                 }
 
                 Item {
-                    visible: Widgets.available.length === 0
+                    visible: Widgets.orderedAvailable.length === 0
                     width: parent.width
                     height: visible ? 52 : 0
                     Label {
@@ -1537,17 +1537,85 @@ Item {
                     }
                 }
                 Repeater {
-                    model: Widgets.available
-                    ToggleRow {
+                    model: Widgets.orderedAvailable
+                    RowBase {
+                        id: widgetRow
                         required property var modelData
-                        title: modelData.title
-                        subtitle: "widgets/" + modelData.id + ".qml"
-                        icon: "box"
-                        checked: {
+                        required property int index
+                        readonly property bool isOn: {
                             Config.widgets;
                             return Config.widgetOn(modelData.id);
                         }
-                        onToggled: on => Config.setWidget(modelData.id, on)
+                        readonly property int curSpan: {
+                            Config.widgetSpans;
+                            return Config.widgetSpanFor(modelData.id, Number(modelData.span) || 2);
+                        }
+                        title: modelData.title
+                        subtitle: modelData.desc || ("widgets/" + modelData.id + ".qml")
+                        icon: modelData.id === "Clock"
+                            ? "clock"
+                            : (modelData.id === "Weather" ? "sun" : (modelData.id === "Calendar" ? "layout" : "box"))
+
+                        Row {
+                            spacing: 6
+
+                            Row {
+                                visible: widgetRow.isOn
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 3
+
+                                Repeater {
+                                    model: [1, 2, 3]
+                                    Chip {
+                                        required property int modelData
+                                        compact: true
+                                        text: modelData + "×1"
+                                        selected: widgetRow.curSpan === modelData
+                                        onClicked: Config.setWidgetSpan(widgetRow.modelData.id, modelData)
+                                    }
+                                }
+                            }
+
+                            Row {
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2
+                                IconButton {
+                                    icon: "chevronUp"
+                                    iconSize: 14
+                                    enabled: widgetRow.index > 0
+                                    opacity: enabled ? 1 : 0.35
+                                    onClicked: {
+                                        const allIds = Widgets.orderedAvailable.map(w => w.id);
+                                        Config.moveWidget(widgetRow.modelData.id, -1, allIds);
+                                    }
+                                }
+                                IconButton {
+                                    icon: "chevronDown"
+                                    iconSize: 14
+                                    enabled: widgetRow.index < Widgets.orderedAvailable.length - 1
+                                    opacity: enabled ? 1 : 0.35
+                                    onClicked: {
+                                        const allIds = Widgets.orderedAvailable.map(w => w.id);
+                                        Config.moveWidget(widgetRow.modelData.id, 1, allIds);
+                                    }
+                                }
+                            }
+
+                            Item {
+                                width: 40
+                                height: 24
+                                anchors.verticalCenter: parent.verticalCenter
+                                Switch {
+                                    anchors.centerIn: parent
+                                    checked: widgetRow.isOn
+                                }
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Config.setWidget(widgetRow.modelData.id, !widgetRow.isOn)
+                                }
+                            }
+                        }
                     }
                 }
             }

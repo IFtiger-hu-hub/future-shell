@@ -34,4 +34,8 @@ singleton Thumbs 1.0 Thumbs.qml
 singleton TrashBin 1.0 TrashBin.qml
 WidgetHost 1.0 WidgetHost.qml
 singleton Widgets 1.0 Widgets.qml
+singleton WidgetService 1.0 WidgetService.qml
+ClockPopup 1.0 ClockPopup.qml
+WeatherPopup 1.0 WeatherPopup.qml
+CalendarPopup 1.0 CalendarPopup.qml
 WindowPreview 1.0 WindowPreview.qml

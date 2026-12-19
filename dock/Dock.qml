@@ -43,7 +43,7 @@ PanelWindow {
         }
         const slots = (Config.showLauncher ? 1 : 0) + pinApps + dock.runLive + dock.folderLive + (Config.showTrash ? 1 : 0) + 1;
         const autoSeps = (dock.beforePins ? 1 : 0) + (dock.beforeRunning ? 1 : 0) + (dock.beforeWidgets ? 1 : 0) + (dock.beforeTail ? 1 : 0);
-        const est = slots * (base + Config.iconSpacing) + pinSeps * 20 + autoSeps * 16 + dock.widgetLive * 68 + 32;
+        const est = slots * (base + Config.iconSpacing) + pinSeps * 20 + autoSeps * 16 + Widgets.totalEnabledUnits * (base + Config.iconSpacing) + 32;
         if (est <= dock.maxBody)
             return base;
         return Math.max(28, Math.floor(base * Math.max(0.55, dock.maxBody / est)));
@@ -179,6 +179,7 @@ PanelWindow {
     property bool overPreview: false
     property bool overFolder: false
     property bool overGroup: false
+    property bool overWidget: false
     property Item hoverCandidate: null
     property bool menuOpen: false
     property double lastPopupSwitchMs: 0
@@ -213,10 +214,14 @@ PanelWindow {
     property string groupToken: ""
     property Item groupAnchor: null
     property var groupSnap: null
+    property bool widgetOpen: false
+    property string activeWidgetId: ""
+    property Item widgetAnchor: null
+    property var widgetSnap: null
     readonly property bool hasHoverPopup: (previewOpen && !previewPinned)
         || (folderOpen && !folderPinned)
         || (groupOpen && !groupPinned)
-    readonly property bool hasBlockingModal: menuOpen || launcherOpen || settingsHere
+    readonly property bool hasBlockingModal: menuOpen || launcherOpen || settingsHere || widgetOpen
         || (previewOpen && previewPinned)
         || (folderOpen && folderPinned)
         || (groupOpen && groupPinned)
@@ -321,6 +326,10 @@ PanelWindow {
                 dock.ipcReveal = true;
                 ipcRevealTimer.restart();
                 Qt.callLater(() => dock.activateSlot(parseInt(DockBus.pendingArg, 10)));
+            } else if (action === "widget") {
+                dock.ipcReveal = true;
+                ipcRevealTimer.restart();
+                Qt.callLater(() => dock.openWidgetById(DockBus.pendingArg));
             }
         }
     }
@@ -497,7 +506,7 @@ PanelWindow {
         if (settingsHere && (!settingsSnap || !settingsSnap.valid || settingsSnap.edge !== dock.edge))
             settingsSnap = captureAnchor(settingsIcon);
     }
-    readonly property bool popupOpen: menuOpen || settingsHere || previewOpen || launcherOpen || folderOpen || groupOpen
+    readonly property bool popupOpen: menuOpen || settingsHere || previewOpen || launcherOpen || folderOpen || groupOpen || widgetOpen
     readonly property string previewIcon: {
         const entry = Favorites.lookup(previewAppId) || Tasks.resolveEntry(previewAppId);
         const sources = Icons.forEntry(entry);
@@ -528,9 +537,9 @@ PanelWindow {
         return Tasks.shouldDodge(screen, dock.hideMode, dockScreenRect);
     }
     readonly property bool wantShow: !fullscreenBlocked && (
-        !dodged || overIcons || overPreview || settingsHere || menuOpen || previewOpen || launcherOpen || folderOpen || groupOpen || overlayBusy || reordering || ipcReveal || dropHint
+        !dodged || overIcons || overPreview || overWidget || settingsHere || menuOpen || previewOpen || launcherOpen || folderOpen || groupOpen || widgetOpen || overlayBusy || reordering || ipcReveal || dropHint
     )
-    readonly property bool tipBlocked: menuOpen || previewOpen || folderOpen || groupOpen || launcherOpen || settingsHere || overlayBusy
+    readonly property bool tipBlocked: menuOpen || previewOpen || folderOpen || groupOpen || widgetOpen || launcherOpen || settingsHere || overlayBusy
     readonly property string tipText: (tipIcon && overIcons && !tipBlocked) ? tipIcon.tipText : ""
     readonly property var tipPos: {
         if (!tipIcon)
@@ -592,6 +601,36 @@ PanelWindow {
                 { id: "trash-open", label: "打开废纸篓", icon: "trash" },
                 { id: "trash-empty", label: trashArmed ? "确认清倒" : "清倒废纸篓", icon: "trash", destructive: trashArmed, keepOpen: !trashArmed, badge: trashArmed ? "再次点击" : "" }
             ];
+        }
+        if (menuKind === "widget") {
+            Config.widgetSpans;
+            Config.widgetOrder;
+            const curSpan = Config.widgetSpanFor(menuAppId, Widgets.defaultSpanFor(menuAppId));
+            const enabledList = Widgets.enabledIds || [];
+            const idx = enabledList.indexOf(menuAppId);
+            const wItems = [];
+            if (Widgets.hasPopupFor(menuAppId))
+                wItems.push({ id: "widget-open", label: "展开" + Widgets.titleFor(menuAppId) + "面板", icon: "external" });
+            wItems.push({
+                id: "widget-span",
+                label: "卡片规格",
+                icon: "layout",
+                children: [
+                    { id: "widget-span:1", label: "1×1 紧凑 (单图标)", icon: curSpan === 1 ? "check" : "" },
+                    { id: "widget-span:2", label: "2×1 标准 (2 图标 + 1 间距)", icon: curSpan === 2 ? "check" : "" },
+                    { id: "widget-span:3", label: "3×1 宽幅 (3 图标 + 2 间距)", icon: curSpan === 3 ? "check" : "" }
+                ]
+            });
+            if (enabledList.length > 1) {
+                if (idx > 0)
+                    wItems.push({ id: "widget-prev", label: dock.vertical ? "向上移动" : "向左移动", icon: dock.vertical ? "chevronUp" : "chevronLeft" });
+                if (idx >= 0 && idx < enabledList.length - 1)
+                    wItems.push({ id: "widget-next", label: dock.vertical ? "向下移动" : "向右移动", icon: dock.vertical ? "chevronDown" : "chevronRight" });
+            }
+            wItems.push({ id: "div-widget", divider: true });
+            wItems.push({ id: "widget-manage", label: "管理小组件...", icon: "sliders" });
+            wItems.push({ id: "widget-hide", label: "从程序坞隐藏", icon: "eye", destructive: true });
+            return wItems;
         }
         const items = [{ id: "open", label: "打开", icon: "external" }];
         const windows = Tasks.windowCount(menuAppId);
@@ -793,6 +832,7 @@ PanelWindow {
             folderPinned = false;
             groupOpen = false;
             groupPinned = false;
+            widgetOpen = false;
             Config.set("settingsOpen", false);
             return;
         }
@@ -807,6 +847,7 @@ PanelWindow {
         folderPinned = false;
         groupOpen = false;
         groupPinned = false;
+        widgetOpen = false;
         hoverPreviewTimer.stop();
         hoverCloseTimer.stop();
         Widgets.rescan();
@@ -824,6 +865,7 @@ PanelWindow {
             folderPinned = false;
             groupOpen = false;
             groupPinned = false;
+            widgetOpen = false;
             hoverPreviewTimer.stop();
             hoverCloseTimer.stop();
             if (settingsHere)
@@ -844,6 +886,7 @@ PanelWindow {
         folderPinned = false;
         groupOpen = false;
         groupPinned = false;
+        widgetOpen = false;
         hoverPreviewTimer.stop();
         hoverCloseTimer.stop();
         if (settingsHere)
@@ -883,6 +926,7 @@ PanelWindow {
         folderPinned = false;
         groupOpen = false;
         groupPinned = false;
+        widgetOpen = false;
         hoverPreviewTimer.stop();
         hoverCloseTimer.stop();
         if (settingsHere)
@@ -922,6 +966,7 @@ PanelWindow {
         previewOpen = false;
         launcherOpen = false;
         folderOpen = false;
+        widgetOpen = false;
         if (settingsHere)
             Config.set("settingsOpen", false);
     }
@@ -959,8 +1004,51 @@ PanelWindow {
         previewOpen = false;
         launcherOpen = false;
         groupOpen = false;
+        widgetOpen = false;
         if (settingsHere)
             Config.set("settingsOpen", false);
+    }
+
+    function toggleWidgetPopup(hostItem, wid) {
+        if (!hostItem || !wid)
+            return;
+        lastPopupSwitchMs = Date.now();
+        if (widgetOpen && activeWidgetId === wid) {
+            widgetOpen = false;
+            return;
+        }
+        if (!Widgets.hasPopupFor(wid))
+            return;
+        hoverCloseTimer.stop();
+        hoverPreviewTimer.stop();
+        widgetAnchor = hostItem;
+        widgetSnap = captureAnchor(hostItem);
+        activeWidgetId = wid;
+        folderPinned = false;
+        groupPinned = false;
+        previewPinned = false;
+        tipIcon = null;
+        widgetOpen = true;
+        menuOpen = false;
+        previewOpen = false;
+        launcherOpen = false;
+        folderOpen = false;
+        groupOpen = false;
+        if (settingsHere)
+            Config.set("settingsOpen", false);
+    }
+
+    function openWidgetById(wid) {
+        const want = String(wid || "").trim();
+        const kids = allSlotItems();
+        for (let i = 0; i < kids.length; i++) {
+            const k = kids[i];
+            if (k && k.kind === "widget" && !k.leaving && (want === "" || k.widgetId === want)) {
+                toggleWidgetPopup(k, k.widgetId);
+                return;
+            }
+        }
+        Config.toast("程序坞中没有启用该小组件");
     }
 
     function openGroupByName(name) {
@@ -1053,6 +1141,7 @@ PanelWindow {
         folderPinned = false;
         groupOpen = false;
         groupPinned = false;
+        widgetOpen = false;
         hoverPreviewTimer.stop();
         hoverCloseTimer.stop();
         clearMerge();
@@ -1437,6 +1526,7 @@ PanelWindow {
         folderPinned = false;
         groupOpen = false;
         groupPinned = false;
+        widgetOpen = false;
         trashArmed = false;
         hoverPreviewTimer.stop();
         hoverCloseTimer.stop();
@@ -1463,6 +1553,7 @@ PanelWindow {
         folderPinned = false;
         groupOpen = false;
         groupPinned = false;
+        widgetOpen = false;
         hoverPreviewTimer.stop();
         hoverCloseTimer.stop();
         if (settingsHere)
@@ -1490,6 +1581,7 @@ PanelWindow {
         folderPinned = false;
         groupOpen = false;
         groupPinned = false;
+        widgetOpen = false;
         hoverPreviewTimer.stop();
         hoverCloseTimer.stop();
         if (settingsHere)
@@ -1513,6 +1605,7 @@ PanelWindow {
         launcherOpen = false;
         folderOpen = false;
         groupOpen = false;
+        widgetOpen = false;
         if (settingsHere)
             Config.set("settingsOpen", false);
     }
@@ -1700,12 +1793,39 @@ PanelWindow {
             Config.toast("已复制路径");
         } else if (id === "folder-properties") {
             FileActions.properties(app);
+        } else if (id === "widget-open") {
+            if (menuAnchor)
+                toggleWidgetPopup(menuAnchor, app);
+        } else if (id.indexOf("widget-span:") === 0) {
+            const sp = parseInt(id.slice("widget-span:".length), 10);
+            if (sp >= 1 && sp <= 3) {
+                Config.setWidgetSpan(app, sp);
+                Config.toast("已设为 " + sp + "×1 规格");
+            }
+        } else if (id === "widget-prev") {
+            Config.moveWidget(app, -1, Widgets.enabledIds);
+        } else if (id === "widget-next") {
+            Config.moveWidget(app, 1, Widgets.enabledIds);
+        } else if (id === "widget-manage") {
+            Config.settingsPage = "content";
+            if (!settingsHere)
+                toggleSettings();
+        } else if (id === "widget-hide") {
+            if (widgetOpen && activeWidgetId === app)
+                widgetOpen = false;
+            Config.setWidget(app, false);
+            Config.toast("已隐藏" + Widgets.titleFor(app) + "小组件");
         }
     }
 
     onPinnedIdsChanged: if (slotsReady) syncSlots(pinModel, pinnedIds, "pin")
     onRunningIdsChanged: if (slotsReady) syncSlots(runModel, runningIds, "run")
-    onWidgetIdsChanged: if (slotsReady) syncSlots(widgetModel, widgetIds, "widget")
+    onWidgetIdsChanged: {
+        if (widgetOpen && (widgetIds || []).indexOf(activeWidgetId) < 0)
+            widgetOpen = false;
+        if (slotsReady)
+            syncSlots(widgetModel, widgetIds, "widget");
+    }
     onFolderIdsChanged: if (slotsReady) syncSlots(folderModel, folderIds, "folder")
 
     Component.onCompleted: {

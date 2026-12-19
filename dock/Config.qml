@@ -88,8 +88,13 @@ Singleton {
     // preview 窗口预览 · overview 系统概览
     property string multiWindow: "preview"
     property int previewSize: 100
-    // widget id -> enabled. Missing ids stay off until turned on in settings.
-    property var widgets: ({})
+    // widget id -> enabled. Core widgets (Clock, Weather, Calendar) default on; custom widgets default off.
+    property var widgets: ({ Clock: true, Weather: true, Calendar: true })
+    property var widgetOrder: ["Clock", "Weather", "Calendar"]
+    // widget id -> grid span units along dock axis (1 = 1x1, 2 = 2x1 default, 3 = 3x1)
+    property var widgetSpans: ({})
+    // Persisted weather location: { name: string, admin: string, lat: real, lon: real, auto: bool }
+    property var weatherCity: ({ name: "", admin: "", lat: 0, lon: 0, auto: true })
     // dot 圆点 · pill 药丸 · line 短线
     property string indicatorStyle: "dot"
     // grid 网格 · list 列表
@@ -168,7 +173,10 @@ Singleton {
         theme: "glass",
         multiWindow: "preview",
         previewSize: 100,
-        widgets: ({}),
+        widgets: ({ Clock: true, Weather: true, Calendar: true }),
+        widgetOrder: ["Clock", "Weather", "Calendar"],
+        widgetSpans: ({}),
+        weatherCity: ({ name: "", admin: "", lat: 0, lon: 0, auto: true }),
         indicatorStyle: "dot",
         launcherView: "grid",
         folderSort: "time",
@@ -188,7 +196,7 @@ Singleton {
         "screenMode", "targetScreen", "enabledScreens", "displayProfiles", "filterByScreen", "filterByDesktop", "filterByActivity",
         "activeClick", "middleClick", "wheelSwitch", "hoverPreview", "hoverFolder", "hoverPreviewDelay", "position", "screenPositions",
         "bottomMargin", "appearance", "shape", "shapeCornerRadii", "theme",
-        "pinsCustom", "pinned", "folders", "widgets", "multiWindow", "previewSize",
+        "pinsCustom", "pinned", "folders", "widgets", "widgetOrder", "widgetSpans", "weatherCity", "multiWindow", "previewSize",
         "indicatorStyle", "launcherView", "folderSort", "folderView", "folderShowHidden", "hiddenApps", "launchStats",
         "experimentalGroups", "appGroups"
     ]
@@ -659,14 +667,78 @@ Singleton {
         saveTimer.restart();
     }
 
+    readonly property var coreWidgetDefaults: ({ Clock: true, Weather: true, Calendar: true })
+
     function widgetOn(id) {
-        return !!(root.widgets && root.widgets[id] === true);
+        if (root.widgets && typeof root.widgets[id] === "boolean")
+            return root.widgets[id];
+        return root.coreWidgetDefaults[id] === true;
     }
 
     function setWidget(id, on) {
-        const next = Object.assign({}, root.widgets);
-        next[id] = on;
+        const next = Object.assign({}, root.coreWidgetDefaults, root.widgets || ({}));
+        next[id] = !!on;
         root.widgets = next;
+        if (on) {
+            const ord = Array.isArray(root.widgetOrder) ? root.widgetOrder.slice() : ["Clock", "Weather", "Calendar"];
+            if (ord.indexOf(id) < 0) {
+                ord.push(id);
+                root.widgetOrder = ord;
+            }
+        }
+        saveTimer.restart();
+    }
+
+    function widgetSpanFor(id, fallbackSpan) {
+        const defSpan = (fallbackSpan >= 1 && fallbackSpan <= 3) ? Math.round(fallbackSpan) : 2;
+        const map = root.widgetSpans || ({});
+        const v = Number(map[id]);
+        if (isFinite(v) && v >= 1 && v <= 3)
+            return Math.round(v);
+        return defSpan;
+    }
+
+    function setWidgetSpan(id, span) {
+        const clamped = Math.max(1, Math.min(3, Math.round(Number(span) || 2)));
+        const next = Object.assign({}, root.widgetSpans || ({}));
+        next[id] = clamped;
+        root.widgetSpans = next;
+        saveTimer.restart();
+    }
+
+    function moveWidget(id, delta, allEnabledIds) {
+        const base = Array.isArray(allEnabledIds) && allEnabledIds.length > 0
+            ? allEnabledIds.slice()
+            : (Array.isArray(root.widgetOrder) ? root.widgetOrder.slice() : ["Clock", "Weather", "Calendar"]);
+        const from = base.indexOf(id);
+        if (from < 0)
+            return;
+        const to = Math.max(0, Math.min(base.length - 1, from + delta));
+        if (from === to)
+            return;
+        base.splice(from, 1);
+        base.splice(to, 0, id);
+        // Preserve disabled widget positions at tail
+        const full = base.slice();
+        const oldOrd = Array.isArray(root.widgetOrder) ? root.widgetOrder : [];
+        for (let i = 0; i < oldOrd.length; i++) {
+            if (full.indexOf(oldOrd[i]) < 0)
+                full.push(oldOrd[i]);
+        }
+        root.widgetOrder = full;
+        saveTimer.restart();
+    }
+
+    function setWeatherCity(cityObj) {
+        if (!cityObj || typeof cityObj !== "object")
+            return;
+        root.weatherCity = {
+            name: String(cityObj.name || ""),
+            admin: String(cityObj.admin || ""),
+            lat: Number(cityObj.lat) || 0,
+            lon: Number(cityObj.lon) || 0,
+            auto: cityObj.auto === true
+        };
         saveTimer.restart();
     }
 
@@ -898,7 +970,13 @@ Singleton {
         for (const key of root.persistedKeys) {
             if (key === "launchStats")
                 continue;
-            if (key === "widgets" || key === "appGroups" || key === "screenPositions"
+            if (key === "widgets")
+                root[key] = Object.assign({}, root.coreWidgetDefaults);
+            else if (key === "widgetOrder")
+                root[key] = ["Clock", "Weather", "Calendar"];
+            else if (key === "weatherCity")
+                root[key] = ({ name: "", admin: "", lat: 0, lon: 0, auto: true });
+            else if (key === "widgetSpans" || key === "appGroups" || key === "screenPositions"
                     || key === "screenIconSizes" || key === "screenHideModes" || key === "displayProfiles")
                 root[key] = ({});
             else if (key === "shapeCornerRadii")
@@ -1050,12 +1128,16 @@ Singleton {
                     for (const key of root.persistedKeys) {
                         if (!parsed.hasOwnProperty(key))
                             continue;
-                        if ((key === "pinned" || key === "folders" || key === "enabledScreens" || key === "hiddenApps")
+                        if ((key === "pinned" || key === "folders" || key === "enabledScreens" || key === "hiddenApps" || key === "widgetOrder")
                                 && !Array.isArray(parsed[key]))
                             continue;
-                        if ((key === "launchStats" || key === "widgets" || key === "appGroups" || key === "displayProfiles")
+                        if ((key === "launchStats" || key === "widgets" || key === "widgetSpans" || key === "weatherCity" || key === "appGroups" || key === "displayProfiles")
                                 && (!parsed[key] || typeof parsed[key] !== "object" || Array.isArray(parsed[key])))
                             continue;
+                        if (key === "widgets") {
+                            root.widgets = Object.assign({}, root.coreWidgetDefaults, parsed.widgets);
+                            continue;
+                        }
                         if (key === "screenIconSizes") {
                             if (parsed[key] && typeof parsed[key] === "object" && !Array.isArray(parsed[key])) {
                                 const clean = ({});

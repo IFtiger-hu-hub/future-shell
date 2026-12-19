@@ -130,5 +130,9 @@ Singleton {
             root.pendingArg = String(index);
             root.request("slot");
         }
+        function widget(id: string): void {
+            root.pendingArg = id;
+            root.request("widget");
+        }
     }
 }
