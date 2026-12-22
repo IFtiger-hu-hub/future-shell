@@ -218,6 +218,7 @@ Item {
             return;
         }
         glideRunning = true;
+        scheduleSync();
     }
 
     property real liveNeckR: 11.5
@@ -255,6 +256,20 @@ Item {
             root.curAlong = k.curAlong;
             root.curAlongC = k.curAlongC;
             root._hasVisualMass = (k.curGap + k.curAcross) > -2.0 || Math.abs(st.rec) > 0.03;
+            // Invariant guard: when open and ready, never leave disp* stuck on a previous
+            // component's dimensions (e.g. menu 236x213 -> widget 372x424).
+            if (root.open && root.ready && !root.glideRunning) {
+                const sizeMismatch = Math.abs(root.targetAlong - root.dispAlong) > 0.75
+                    || Math.abs(root.targetAcross - root.dispAcross) > 0.75
+                    || Math.abs(root.restCenterAlong - root.dispCenterAlong) > 0.75
+                    || Math.abs(root.restGap - root.dispGap) > 0.75;
+                if (sizeMismatch) {
+                    if (root.sUnfold < 0.22 || root.dispAlong <= 40 || root.dispAcross <= 40)
+                        root.snapDisplayToTargets();
+                    else
+                        root.glideRunning = true;
+                }
+            }
         } finally {
             root._inSync = false;
         }
@@ -314,10 +329,16 @@ Item {
     readonly property int frameBottom: ready ? Math.min(Math.round(height), Math.round(bodyY + bodyH)) : 0
     readonly property int frameW: Math.max(0, frameRight - frameX)
     readonly property int frameH: Math.max(0, frameBottom - frameY)
+    readonly property int maskX: edge === "left" ? Math.max(frameX, Math.ceil(rimCoord)) : frameX
+    readonly property int maskY: edge === "top" ? Math.max(frameY, Math.ceil(rimCoord)) : frameY
+    readonly property int maskRight: edge === "right" ? Math.min(frameRight, Math.floor(rimCoord)) : frameRight
+    readonly property int maskBottom: edge === "bottom" ? Math.min(frameBottom, Math.floor(rimCoord)) : frameBottom
+    readonly property int maskW: Math.max(0, maskRight - maskX)
+    readonly property int maskH: Math.max(0, maskBottom - maskY)
 
-    readonly property rect visualBounds: (!ready || frameW <= 0 || frameH <= 0)
+    readonly property rect visualBounds: (!ready || !open || maskW <= 0 || maskH <= 0)
         ? Qt.rect(0, 0, 0, 0)
-        : Qt.rect(frameX, frameY, frameW, frameH)
+        : Qt.rect(maskX, maskY, maskW, maskH)
 
     readonly property rect blurBounds: {
         if (!ready || bulgeOut <= 2.0 || frameW <= 0 || frameH <= 0)
@@ -446,7 +467,6 @@ Item {
         onTriggered: {
             if (!root.open && !root.alive) {
                 root.keepAlive = false;
-                Qt.callLater(gc);
             }
         }
     }
@@ -470,10 +490,23 @@ Item {
         }
     }
 
+    property bool _targetSwitchQueued: false
+
+    function scheduleTargetSwitch() {
+        if (!open || _targetSwitchQueued)
+            return;
+        _targetSwitchQueued = true;
+        Qt.callLater(() => {
+            root._targetSwitchQueued = false;
+            if (root.open)
+                root.handleTargetSwitch();
+        });
+    }
+
     onSplitKeyChanged: {
         if (open && splitKey !== "" && splitKey !== lastSplitKey) {
             lastSplitKey = splitKey;
-            handleTargetSwitch();
+            scheduleTargetSwitch();
         }
     }
 
@@ -490,17 +523,45 @@ Item {
         }
     }
 
+    onPopupItemChanged: {
+        if (open) {
+            Qt.callLater(() => {
+                if (root.open && root.ready) {
+                    if (Math.abs(root.targetAlong - root.dispAlong) > 0.5
+                            || Math.abs(root.targetAcross - root.dispAcross) > 0.5
+                            || Math.abs(root.restCenterAlong - root.dispCenterAlong) > 0.5
+                            || Math.abs(root.restGap - root.dispGap) > 0.5) {
+                        root.triggerGlideOrSnap();
+                    }
+                    root.scheduleSync();
+                }
+            });
+        }
+    }
+
+    onContentComponentChanged: {
+        if (open && contentComponent !== null) {
+            root._warmFrames = Math.max(root._warmFrames, 2);
+            Qt.callLater(() => {
+                if (root.open && root.ready) {
+                    root.triggerGlideOrSnap();
+                    root.scheduleSync();
+                }
+            });
+        }
+    }
+
     onTargetAcrossChanged: if (open) triggerGlideOrSnap()
     onTargetAlongChanged: if (open) triggerGlideOrSnap()
     onRestCenterAlongChanged: if (open) triggerGlideOrSnap()
     onRestGapChanged: if (open) triggerGlideOrSnap()
     onCornerRadiusChanged: if (open) triggerGlideOrSnap()
 
-    onAnchorSnapshotChanged: if (open) handleTargetSwitch()
-    onAnchorItemChanged: if (open) handleTargetSwitch()
-    onEdgeOverrideChanged: if (open) handleTargetSwitch()
-    onAlongCoordOverrideChanged: if (open) handleTargetSwitch()
-    onRimCoordOverrideChanged: if (open) handleTargetSwitch()
+    onAnchorSnapshotChanged: if (open) scheduleTargetSwitch()
+    onAnchorItemChanged: if (open) scheduleTargetSwitch()
+    onEdgeOverrideChanged: if (open) scheduleTargetSwitch()
+    onAlongCoordOverrideChanged: if (open) scheduleTargetSwitch()
+    onRimCoordOverrideChanged: if (open) scheduleTargetSwitch()
 
     Component.onCompleted: {
         if (open) {

@@ -296,6 +296,16 @@ PopoverPlate {
         onTriggered: Recents.touch()
     }
 
+    function focusSearch() {
+        if (!opened)
+            return;
+        Qt.callLater(() => {
+            if (launcher.opened)
+                searchInput.forceActiveFocus();
+        });
+        deferredFocusTimer.restart();
+    }
+
     onOpenedChanged: {
         hoveredCategoryKey = "";
         hoveredNavItem = null;
@@ -1194,9 +1204,10 @@ PopoverPlate {
         source: attempt < sources.length ? sources[attempt] : ""
         fillMode: Image.PreserveAspectFit
         smooth: true
-        mipmap: true
-        cache: false
-        asynchronous: false
+        mipmap: false
+        cache: true
+        asynchronous: true
+        sourceSize: Qt.size(96, 96)
         onStatusChanged: {
             if (status === Image.Error && attempt + 1 < sources.length)
                 attempt++;

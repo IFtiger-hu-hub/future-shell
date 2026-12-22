@@ -173,9 +173,9 @@ Item {
                 card.subFocused = true;
                 card.subMoveRequested(1);
             } else {
+                card.triggered(it);
                 if (it.keepOpen !== true)
                     card.requestClose();
-                card.triggered(it);
             }
             event.accepted = true;
         }
@@ -253,8 +253,8 @@ Item {
                         sourceSize: Qt.size(32, 32)
                         source: row.modelData.iconSource || ""
                         smooth: true
-                        mipmap: true
-                        asynchronous: false
+                        mipmap: false
+                        asynchronous: true
                     }
                     Glyph {
                         visible: !row.divider && !row.header && !row.modelData.iconSource && !!row.modelData.icon
@@ -337,9 +337,9 @@ Item {
                                 card.triggerSubFor(row.index, row);
                                 return;
                             }
+                            card.triggered(it);
                             if (!it || it.keepOpen !== true)
                                 card.requestClose();
-                            card.triggered(it);
                         }
                     }
                 }

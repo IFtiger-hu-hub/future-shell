@@ -114,7 +114,7 @@ Item {
 
     readonly property real restCenter: {
         Favorites.resolvedIds;
-        Tasks.revision;
+        Tasks.structureRevision;
         Widgets.enabledIds;
         Config.showTrash;
         Config.showLauncher;
@@ -142,7 +142,7 @@ Item {
     readonly property var entry: {
         DesktopEntries.applications.values.length;
         Favorites.resolvedIds;
-        Tasks.revision;
+        Tasks.structureRevision;
         if (!root.isApp)
             return null;
         return Favorites.lookup(root.appId) || Tasks.resolveEntry(root.appId);
@@ -583,7 +583,7 @@ Item {
             visible: root.kind !== "settings" && root.kind !== "launcher" && !root.isManualSep && !shadowLoader.active
             fillMode: Image.PreserveAspectFit
             smooth: true
-            mipmap: true
+            mipmap: false
             cache: true
             asynchronous: false
             source: (root.kind !== "settings" && root.kind !== "launcher" && !root.isManualSep) ? root.src : ""
@@ -1097,8 +1097,14 @@ Item {
         acceptedModifiers: Qt.NoModifier
         enabled: !root.isManualSep
         onPressedChanged: {
-            if (pressed)
+            if (pressed) {
                 root.suppressTap = false;
+                if (root.dockView) {
+                    root.dockView.lastPopupSwitchMs = Date.now();
+                    if (root.dockView.groupOpen && root.isGroup && root.dockView.groupToken === root.appId && !root.dockView.groupPinned)
+                        root.dockView.hoverCloseTimerStop();
+                }
+            }
             root.pressScale = pressed ? 0.94 : 1;
         }
         onTapped: {
@@ -1148,8 +1154,8 @@ Item {
         sourceSize: Qt.size(pixel, pixel)
         fillMode: Image.PreserveAspectFit
         smooth: true
-        mipmap: true
-        asynchronous: false
+        mipmap: false
+        asynchronous: true
         onStatusChanged: {
             if (status === Image.Error && attempt + 1 < sources.length)
                 attempt++;

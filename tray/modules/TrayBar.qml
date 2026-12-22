@@ -7,6 +7,7 @@ import Quickshell.Services.SystemTray
 import "../theme"
 import "../services"
 import "../components"
+import "../../shared"
 
 Variants {
     model: Quickshell.screens
@@ -17,6 +18,7 @@ Variants {
         screen: modelData
 
         readonly property string screenName: screen ? screen.name : "0"
+        readonly property bool configSettled: ThemeState.configReady && ThemeState.displayProbeReady && SystemServices.tasksReady
         readonly property string edge: ThemeState.edgeFor(barWin.screenName)
         onEdgeChanged: edgeAnchorTimer.restart()
         Timer {
@@ -46,7 +48,7 @@ Variants {
         readonly property bool barHovered: winHover.hovered || plateHover.hovered || dragHandleHover.hovered || draggingPos
         onBarHoveredChanged: ThemeState.setBarHovered(barWin.screenName, barHovered)
         Component.onDestruction: ThemeState.setBarHovered(barWin.screenName, false)
-        property bool revealed: !autoHideMode
+        property bool revealed: true
 
         // Single animation driver for tray collapse/expand (non-overshooting M3 standard curve)
         property real trayAnim: ThemeState.trayExpanded ? 1.0 : 0.0
@@ -93,9 +95,34 @@ Variants {
         readonly property bool popupHold: (ThemeState.activePopup !== ""
                 && (ThemeState.activeScreenName === "" || ThemeState.activeScreenName === screenName))
             || overlayAliveHere
+            || popupSwitchHoldTimer.running
             || (ThemeState.trayLauncherHold
                 && (ThemeState.trayLauncherScreen === "" || ThemeState.trayLauncherScreen === screenName))
-        readonly property bool fullscreenBlocked: ThemeState.barFullscreenInhibit && !popupHold && SystemServices.hasFullscreenOn(screen)
+        onPopupHoldChanged: {
+            if (popupHold) {
+                hideTimer.stop();
+                showTimer.stop();
+                revealed = true;
+            }
+        }
+        Timer {
+            id: popupSwitchHoldTimer
+            interval: 380
+            repeat: false
+            onTriggered: {
+                if (!barWin.wantShow && barWin.autoHideMode) {
+                    if (ThemeState.barHideDelay <= 0)
+                        barWin.revealed = false;
+                    else {
+                        hideTimer.interval = ThemeState.barHideDelay;
+                        hideTimer.restart();
+                    }
+                }
+            }
+        }
+        readonly property bool fullscreenBlocked: ThemeState.barFullscreenInhibit && !popupHold
+            && SystemServices.hasFullscreenOn(screen)
+            && !ThemeState.isWindowWhitelisted("fullscreen", SystemServices.fullscreenAppOn(screen))
         readonly property bool dodged: {
             SystemServices.tasksRevision;
             hideMode;
@@ -108,7 +135,7 @@ Variants {
                 hideTimer.stop();
                 showTimer.stop();
                 revealed = true;
-            } else if (!wantShow) {
+            } else if (!wantShow && !popupHold) {
                 revealed = false;
             }
         }
@@ -116,7 +143,7 @@ Variants {
         onWantShowChanged: {
             if (wantShow) {
                 hideTimer.stop();
-                if (!autoHideMode || ThemeState.barShowDelay <= 0 || revealed) {
+                if (!autoHideMode || ThemeState.barShowDelay <= 0 || revealed || popupHold) {
                     showTimer.stop();
                     revealed = true;
                 } else {
@@ -125,6 +152,8 @@ Variants {
                 }
             } else {
                 showTimer.stop();
+                if (popupHold)
+                    return;
                 if (ThemeState.barHideDelay <= 0) {
                     revealed = false;
                 } else {
@@ -142,10 +171,39 @@ Variants {
         Timer {
             id: hideTimer
             interval: ThemeState.barHideDelay
-            onTriggered: if (!barWin.wantShow) barWin.revealed = false
+            onTriggered: if (!barWin.wantShow && !barWin.popupHold) barWin.revealed = false
         }
 
-        Component.onCompleted: Qt.callLater(() => { barWin.settled = true; })
+        onConfigSettledChanged: {
+            if (configSettled) {
+                hideTimer.stop();
+                showTimer.stop();
+                revealed = !autoHideMode || wantShow;
+                Qt.callLater(() => { barWin.settled = true; });
+            }
+        }
+
+        Component.onCompleted: {
+            revealed = !autoHideMode || wantShow;
+            if (configSettled)
+                Qt.callLater(() => { barWin.settled = true; });
+            else
+                settledFallbackTimer.start();
+        }
+
+        Timer {
+            id: settledFallbackTimer
+            interval: 4000
+            repeat: false
+            onTriggered: {
+                if (!barWin.settled) {
+                    hideTimer.stop();
+                    showTimer.stop();
+                    barWin.revealed = !barWin.autoHideMode || barWin.wantShow;
+                    barWin.settled = true;
+                }
+            }
+        }
 
         // Span full cross-axis (identical to Dock.qml) with mask restricted strictly to tray pill / hotzone.
         anchors {
@@ -238,8 +296,8 @@ Variants {
         mask: Region {
             x: barWin.maskX
             y: barWin.maskY
-            width: barWin.maskW
-            height: barWin.maskH
+            width: Math.max(1, barWin.maskW)
+            height: Math.max(1, barWin.maskH)
         }
 
         readonly property int blurX: Math.max(0, Math.round(plate.x))
@@ -295,6 +353,8 @@ Variants {
         Connections {
             target: ThemeState
             function onActivePopupChanged() {
+                if (ThemeState.activeScreenName === "" || ThemeState.activeScreenName === barWin.screenName)
+                    popupSwitchHoldTimer.restart();
                 if (ThemeState.activePopup === "" || ThemeState.popupAnchorRim >= 0)
                     return;
                 if (ThemeState.activeScreenName !== "" && ThemeState.activeScreenName !== barWin.screenName)
@@ -313,17 +373,31 @@ Variants {
                     ThemeState.applyAnchor(barWin.anchorFor(batIconBtn));
                 else if (ThemeState.activePopup === "bluetooth")
                     ThemeState.applyAnchor(barWin.anchorFor(btIconBtn));
-                else if (ThemeState.activePopup === "brightness")
+                else if (ThemeState.activePopup === "brightness" || ThemeState.activePopup === "brightness-osd")
                     ThemeState.applyAnchor(barWin.anchorFor(brightIconBtn));
                 else if (ThemeState.activePopup === "wifi")
                     ThemeState.applyAnchor(barWin.anchorFor(wifiIconBtn));
-                else if (ThemeState.activePopup === "sound")
+                else if (ThemeState.activePopup === "sound" || ThemeState.activePopup === "sound-osd")
                     ThemeState.applyAnchor(barWin.anchorFor(volIconBtn));
                 else if (ThemeState.activePopup === "settings")
                     ThemeState.applyAnchor(barWin.anchorFor(settingsBtn));
                 else if (ThemeState.activePopup === "launcher")
                     ThemeState.applyAnchor(barWin.anchorFor(appsBtn));
             }
+        }
+
+        property bool _anchorSyncQueued: false
+
+        function queueSyncLivePopupAnchor() {
+            if (ThemeState.activePopup === "" || _anchorSyncQueued)
+                return;
+            if (ThemeState.activeScreenName !== "" && ThemeState.activeScreenName !== barWin.screenName)
+                return;
+            _anchorSyncQueued = true;
+            Qt.callLater(() => {
+                barWin._anchorSyncQueued = false;
+                barWin.syncLivePopupAnchor();
+            });
         }
 
         function syncLivePopupAnchor() {
@@ -341,11 +415,11 @@ Variants {
                 ThemeState.applyAnchor(barWin.anchorFor(batIconBtn));
             else if (ThemeState.activePopup === "bluetooth")
                 ThemeState.applyAnchor(barWin.anchorFor(btIconBtn));
-            else if (ThemeState.activePopup === "brightness")
+            else if (ThemeState.activePopup === "brightness" || ThemeState.activePopup === "brightness-osd")
                 ThemeState.applyAnchor(barWin.anchorFor(brightIconBtn));
             else if (ThemeState.activePopup === "wifi")
                 ThemeState.applyAnchor(barWin.anchorFor(wifiIconBtn));
-            else if (ThemeState.activePopup === "sound")
+            else if (ThemeState.activePopup === "sound" || ThemeState.activePopup === "sound-osd")
                 ThemeState.applyAnchor(barWin.anchorFor(volIconBtn));
             else if (ThemeState.activePopup === "settings")
                 ThemeState.applyAnchor(barWin.anchorFor(settingsBtn));
@@ -458,11 +532,11 @@ Variants {
             shape: ThemeState.barShape
             edge: barWin.edge
             fillet: ThemeState.sc(20)
-            onXChanged: barWin.syncLivePopupAnchor()
-            onYChanged: barWin.syncLivePopupAnchor()
-            onWidthChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
-            onHeightChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
-            onRadiusChanged: barWin.syncLivePopupAnchor()
+            onXChanged: barWin.queueSyncLivePopupAnchor()
+            onYChanged: barWin.queueSyncLivePopupAnchor()
+            onWidthChanged: barWin.queueSyncLivePopupAnchor()
+            onHeightChanged: barWin.queueSyncLivePopupAnchor()
+            onRadiusChanged: barWin.queueSyncLivePopupAnchor()
 
             MouseArea {
                 anchors.fill: parent
@@ -494,8 +568,8 @@ Variants {
                     Layout.alignment: Qt.AlignCenter
                     implicitWidth: ThemeState.sc(38)
                     implicitHeight: ThemeState.sc(38)
-                    onYChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
-                    onXChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
+                    onYChanged: barWin.queueSyncLivePopupAnchor()
+                    onXChanged: barWin.queueSyncLivePopupAnchor()
 
                     readonly property bool isDesktopsOpen: ThemeState.activePopup === "desktops"
                         && (ThemeState.activeScreenName === "" || ThemeState.activeScreenName === barWin.screenName)
@@ -584,8 +658,8 @@ Variants {
                 // 2. Notification Bell + Unread Pill Badge
                 Item {
                     id: notifBtn
-                    onYChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
-                    onXChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
+                    onYChanged: barWin.queueSyncLivePopupAnchor()
+                    onXChanged: barWin.queueSyncLivePopupAnchor()
                     Layout.alignment: Qt.AlignCenter
                     implicitWidth: ThemeState.sc(38)
                     implicitHeight: ThemeState.sc(38)
@@ -691,6 +765,8 @@ Variants {
                                         height: ThemeState.sc(20)
                                         source: trayDelegate.modelData.icon
                                         fillMode: Image.PreserveAspectFit
+                                        asynchronous: true
+                                        sourceSize: Qt.size(48, 48)
                                         smooth: true
                                     }
 
@@ -720,10 +796,16 @@ Variants {
                                             } else if (mouse.button === Qt.MiddleButton) {
                                                 trayDelegate.modelData.secondaryActivate();
                                             } else {
-                                                if (trayDelegate.modelData.onlyMenu && trayDelegate.modelData.hasMenu)
+                                                if (trayDelegate.modelData.onlyMenu && trayDelegate.modelData.hasMenu) {
                                                     openMenuPopup();
-                                                else
+                                                } else {
+                                                    const sniId = String(trayDelegate.modelData.id || "");
+                                                    const sniTitle = String(trayDelegate.modelData.title || "");
                                                     trayDelegate.modelData.activate();
+                                                    // Fallback raise via KWin taskmanager so Wayland focus-stealing prevention
+                                                    // doesn't leave an already-open window (e.g. WeChat) unfocused in the background.
+                                                    Qt.callLater(() => ShellBridge.requestRaiseApp(sniId, sniTitle));
+                                                }
                                             }
                                         }
                                     }
@@ -770,8 +852,8 @@ Variants {
                 // 4. Clipboard Pill
                 BarCircleButton {
                     id: clipBtn
-                    onYChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
-                    onXChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
+                    onYChanged: barWin.queueSyncLivePopupAnchor()
+                    onXChanged: barWin.queueSyncLivePopupAnchor()
                     iconName: "content_paste"
                     iconFill: ThemeState.activePopup === "clipboard" ? 1.0 : 0.0
                     active: ThemeState.activePopup === "clipboard"
@@ -781,8 +863,8 @@ Variants {
                 // 5. Pixel Unified Status Pill -> Quick Settings (Wheel over brightness/volume icons adjusts directly)
                 Rectangle {
                     id: statusPill
-                    onYChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
-                    onXChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
+                    onYChanged: barWin.queueSyncLivePopupAnchor()
+                    onXChanged: barWin.queueSyncLivePopupAnchor()
                     Layout.alignment: Qt.AlignCenter
                     implicitWidth: barWin.isVertical ? ThemeState.sc(38) : (statusLayout.implicitWidth + ThemeState.sc(18))
                     implicitHeight: barWin.isVertical ? (statusLayout.implicitHeight + ThemeState.sc(18)) : ThemeState.sc(38)
@@ -1096,10 +1178,12 @@ Variants {
                                     const nextB = SystemServices.stepScreenBrightness(barWin.screen, steps * 0.05);
                                     statusPill.wheelOsdKind = "brightness";
                                     statusPill.wheelOsdPct = Math.round(nextB * 100);
+                                    ThemeState.showOsdPopup("brightness-osd", barWin.screenName, barWin.anchorFor(brightIconBtn));
                                 } else {
                                     const nextV = SystemServices.stepVolume(steps * 0.05);
                                     statusPill.wheelOsdKind = "volume";
                                     statusPill.wheelOsdPct = Math.round(nextV * 100);
+                                    ThemeState.showOsdPopup("sound-osd", barWin.screenName, barWin.anchorFor(volIconBtn));
                                 }
                                 wheelOsdTimer.restart();
                             }
@@ -1117,8 +1201,8 @@ Variants {
                 // 7. Tray Settings Button
                 BarCircleButton {
                     id: settingsBtn
-                    onYChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
-                    onXChanged: Qt.callLater(() => barWin.syncLivePopupAnchor())
+                    onYChanged: barWin.queueSyncLivePopupAnchor()
+                    onXChanged: barWin.queueSyncLivePopupAnchor()
                     iconName: "settings"
                     iconFill: ThemeState.activePopup === "settings" ? 1.0 : 0.0
                     active: ThemeState.activePopup === "settings"

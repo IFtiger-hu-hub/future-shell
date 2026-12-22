@@ -46,19 +46,24 @@ PanelWindow {
         : latchedWidgetId
 
     onActiveKindChanged: {
+        if (dockView) {
+            if (activeKind !== "widget")
+                dockView.overWidget = false;
+            if (activeKind !== "folder")
+                dockView.overFolder = false;
+            if (activeKind !== "group")
+                dockView.overGroup = false;
+            if (activeKind !== "preview")
+                dockView.overPreview = false;
+        }
         if (activeKind !== "") {
             if (ThemeState.activePopup !== "")
                 ThemeState.closePopups();
-            const switching = latchedKind !== "" && latchedKind !== activeKind;
             latchedKind = activeKind;
             if (activeKind === "widget" && dockView && dockView.activeWidgetId !== "")
                 latchedWidgetId = dockView.activeWidgetId;
             surface.resetDismissGrace();
             if (overlay.modalOverlay) {
-                if (switching) {
-                    overlay.focusGrabPulse = true;
-                    focusPulseTimer.restart();
-                }
                 Qt.callLater(() => {
                     if (overlay.modalOverlay && !surface.activeFocus)
                         surface.forceActiveFocus();
@@ -87,24 +92,25 @@ PanelWindow {
             dockView.overlayBusy = anyAlive;
     }
 
-    property bool focusGrabPulse: false
     readonly property bool wantLauncherFocus: !!(dockView && dockView.launcherOpen)
     property int kbFocusMode: WlrKeyboardFocus.None
 
     function syncKbFocus() {
-        const next = focusGrabPulse
+        const next = wantLauncherFocus
             ? WlrKeyboardFocus.Exclusive
             : (modalOverlay ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None);
         if (kbFocusMode !== next)
             kbFocusMode = next;
     }
 
-    onFocusGrabPulseChanged: syncKbFocus()
+    onWantLauncherFocusChanged: syncKbFocus()
     onModalOverlayChanged: {
         syncKbFocus();
-        if (modalOverlay && (activeKind === "folder" || activeKind === "group" || activeKind === "widget")) {
-            focusGrabPulse = true;
-            focusPulseTimer.restart();
+        if (modalOverlay) {
+            Qt.callLater(() => {
+                if (overlay.modalOverlay && !surface.activeFocus)
+                    surface.forceActiveFocus();
+            });
         }
     }
 
@@ -123,30 +129,18 @@ PanelWindow {
     }
 
     Component.onDestruction: {
-        if (dockView)
+        if (dockView) {
             dockView.overlayBusy = false;
-    }
-
-    onWantLauncherFocusChanged: {
-        if (wantLauncherFocus) {
-            focusGrabPulse = true;
-            focusPulseTimer.restart();
-        } else if (!overlay.modalOverlay) {
-            focusGrabPulse = false;
-            focusPulseTimer.stop();
+            dockView.overWidget = false;
+            dockView.overFolder = false;
+            dockView.overGroup = false;
+            dockView.overPreview = false;
         }
     }
 
-    Timer {
-        id: focusPulseTimer
-        interval: 75
-        repeat: false
-        onTriggered: overlay.focusGrabPulse = false
-    }
-
     WlrLayershell.namespace: "future-dock-overlay-" + (dockView ? dockView.screenName : "")
-    // Keep popups on WlrLayer.Top (KWin AboveLayer) so Wayland IME candidate
-    // popups (InputPanelV1Window on OverlayLayer) always stack above them.
+    // Keep on WlrLayer.Top (created after Dock in ShellRoot) so the liquid meniscus still
+    // composites above the Dock bar while never covering IME candidate popups or screenshot tools.
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: kbFocusMode
 
@@ -158,6 +152,25 @@ PanelWindow {
 
     readonly property rect activeBounds: activeHost ? activeHost.blurBounds : Qt.rect(0, 0, 0, 0)
     readonly property rect inputBounds: {
+        // For click-opened modal popups (widget/menu/settings/launcher/pinned), cover the
+        // workspace outside the Dock bar so clicking anywhere outside immediately dismisses,
+        // while keeping the Dock bar uncovered for one-click switching between Dock items.
+        if (overlay.modalOverlay && overlay.dockView && overlay.width > 1 && overlay.height > 1) {
+            const e = overlay.dockView.edge || "bottom";
+            const rim = overlay.dockView.dockRimCoord;
+            if (e === "bottom")
+                return Qt.rect(0, 0, overlay.width, Math.max(1, Math.floor(rim)));
+            if (e === "top") {
+                const y0 = Math.max(0, Math.ceil(rim));
+                return Qt.rect(0, y0, overlay.width, Math.max(1, overlay.height - y0));
+            }
+            if (e === "left") {
+                const x0 = Math.max(0, Math.ceil(rim));
+                return Qt.rect(x0, 0, Math.max(1, overlay.width - x0), overlay.height);
+            }
+            if (e === "right")
+                return Qt.rect(0, 0, Math.max(1, Math.floor(rim)), overlay.height);
+        }
         let res = inputHost ? inputHost.visualBounds : Qt.rect(0, 0, 0, 0);
         const mergeRect = r => {
             if (!r || r.width <= 0 || r.height <= 0)
@@ -176,6 +189,8 @@ PanelWindow {
             mergeRect(dockSubMenu.visualBounds);
         if (surface.activePopMenu && surface.activePopMenu.shown)
             mergeRect(surface.activePopMenu.visualBounds);
+        if (res.width <= 0 || res.height <= 0)
+            return Qt.rect(0, 0, 1, 1);
         return res;
     }
 
@@ -206,7 +221,7 @@ PanelWindow {
 
         Timer {
             id: overlayGraceTimer
-            interval: 220
+            interval: 420
             repeat: false
             onTriggered: surface.graceExpired = true
         }
@@ -216,6 +231,8 @@ PanelWindow {
             graceExpired = false;
             if (overlay.modalOverlay)
                 overlayGraceTimer.restart();
+            else
+                overlayGraceTimer.stop();
         }
 
         onActiveFocusChanged: {
@@ -223,9 +240,11 @@ PanelWindow {
                 && (Date.now() - overlay.dockView.lastWheelSwitchMs) < 600;
             if (activeFocus)
                 hadSurfaceFocus = true;
-            else if (overlay.modalOverlay && hadSurfaceFocus && graceExpired && overlay.dockView
-                    && !overlay.dockView.overIcons && !overlay.dockView.overPreview && !overlay.dockView.overWidget && !recentWheelPreview
-                    && (Date.now() - overlay.dockView.lastPopupSwitchMs) > 280)
+            else if (overlay.modalOverlay && hadSurfaceFocus && graceExpired && !popupHost.animating && overlay.dockView
+                    && !overlay.dockView.overIcons && !overlay.dockView.overPreview
+                    && !overlay.dockView.overFolder && !overlay.dockView.overGroup
+                    && !overlay.dockView.overWidget && !recentWheelPreview
+                    && (Date.now() - overlay.dockView.lastPopupSwitchMs) > 450)
                 overlay.dockView.dismissPopups();
         }
 
@@ -239,9 +258,12 @@ PanelWindow {
             function onActiveWindowSwitched() {
                 const recentWheelPreview = overlay.activeKind === "preview" && overlay.dockView
                     && (Date.now() - overlay.dockView.lastWheelSwitchMs) < 600;
-                if (overlay.modalOverlay && surface.graceExpired && overlay.dockView
-                        && !recentWheelPreview
-                        && (Date.now() - overlay.dockView.lastPopupSwitchMs) > 280)
+                if (overlay.modalOverlay && surface.graceExpired && !popupHost.animating
+                        && Tasks.hasAnyActiveWindow() && overlay.dockView
+                        && !overlay.dockView.overIcons && !overlay.dockView.overPreview
+                        && !overlay.dockView.overFolder && !overlay.dockView.overGroup
+                        && !overlay.dockView.overWidget && !recentWheelPreview
+                        && (Date.now() - overlay.dockView.lastPopupSwitchMs) > 450)
                     overlay.dockView.dismissPopups();
             }
         }
@@ -250,6 +272,31 @@ PanelWindow {
             if (overlay.dockView)
                 overlay.dockView.dismissPopups();
             event.accepted = true;
+        }
+
+        // Click-outside catcher beneath popupHost (z=40): dismisses modal popups immediately
+        // even when the external window was already focused (so activeWindowSwitched didn't fire).
+        MouseArea {
+            id: outsideDismissArea
+            anchors.fill: parent
+            z: 1
+            visible: overlay.modalOverlay
+            enabled: visible
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onPressed: mouse => {
+                const vb = popupHost.visualBounds;
+                const inPopup = vb.width > 0 && vb.height > 0
+                    && mouse.x >= vb.x && mouse.x <= (vb.x + vb.width)
+                    && mouse.y >= vb.y && mouse.y <= (vb.y + vb.height);
+                const sb = dockSubMenu.shown ? dockSubMenu.visualBounds : Qt.rect(0, 0, 0, 0);
+                const inSub = sb.width > 0 && sb.height > 0
+                    && mouse.x >= sb.x && mouse.x <= (sb.x + sb.width)
+                    && mouse.y >= sb.y && mouse.y <= (sb.y + sb.height);
+                if (inPopup || inSub)
+                    return;
+                if (overlay.dockView)
+                    overlay.dockView.dismissPopups();
+            }
         }
 
         property bool prewarmReady: false
@@ -410,7 +457,9 @@ PanelWindow {
                         return weatherWidgetComp;
                     if (overlay.effectiveWidgetId === "Calendar")
                         return calendarWidgetComp;
-                    return clockWidgetComp;
+                    if (overlay.effectiveWidgetId === "Clock")
+                        return clockWidgetComp;
+                    return dynamicWidgetComp;
                 case "preview": return previewComp;
                 case "menu": return menuComp;
                 default: return null;
@@ -475,6 +524,23 @@ PanelWindow {
             CalendarPopup {
                 dockView: overlay.dockView
                 opened: popupHost.open && overlay.activeKind === "widget" && overlay.effectiveWidgetId === "Calendar"
+            }
+        }
+
+        Component {
+            id: dynamicWidgetComp
+            Loader {
+                readonly property url popupUrl: Widgets.popupSourceFor(overlay.effectiveWidgetId)
+                source: popupUrl
+                active: popupUrl.toString() !== ""
+                onLoaded: {
+                    if (!item)
+                        return;
+                    if ("dockView" in item)
+                        item.dockView = overlay.dockView;
+                    if ("opened" in item)
+                        item.opened = Qt.binding(() => popupHost.open && overlay.activeKind === "widget" && overlay.effectiveWidgetId !== "");
+                }
             }
         }
 
@@ -569,6 +635,9 @@ PanelWindow {
             }
         }
 
-        Component.onCompleted: surface.resetDismissGrace()
+        Component.onCompleted: {
+            if (overlay.modalOverlay)
+                surface.resetDismissGrace();
+        }
     }
 }

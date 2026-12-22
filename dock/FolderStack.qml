@@ -27,6 +27,23 @@ PopoverPlate {
         }
     }
 
+    onFolderPathChanged: {
+        currentPath = folderPath;
+        if (interactiveOpen) {
+            fileMenu.close();
+            if (dockView && dockView.folderPinned)
+                Qt.callLater(() => stack.forceActiveFocus());
+        }
+    }
+
+    Connections {
+        target: dockView
+        function onFolderPinnedChanged() {
+            if (stack.interactiveOpen && dockView && dockView.folderPinned)
+                Qt.callLater(() => stack.forceActiveFocus());
+        }
+    }
+
     property string currentPath: folderPath
     property var entries: []
     property int total: 0
@@ -338,7 +355,6 @@ PopoverPlate {
         return Icons.named(["text-x-generic", "application-octet-stream"]);
     }
 
-    onFolderPathChanged: currentPath = folderPath
     onCurrentPathChanged: {
         searchQuery = "";
         selIndex = -1;
@@ -847,8 +863,8 @@ PopoverPlate {
                         visible: !cell.hasThumb || thumb.status !== Image.Ready
                         fillMode: Image.PreserveAspectFit
                         smooth: true
-                        mipmap: true
-                        asynchronous: false
+                        mipmap: false
+                        asynchronous: true
                         source: cell.attempt < cell.sources.length ? cell.sources[cell.attempt] : ""
                         sourceSize: Qt.size(96, 96)
                         onStatusChanged: {
@@ -982,8 +998,8 @@ PopoverPlate {
                         visible: !rowCell.hasThumb || rowThumb.status !== Image.Ready
                         fillMode: Image.PreserveAspectFit
                         smooth: true
-                        mipmap: true
-                        asynchronous: false
+                        mipmap: false
+                        asynchronous: true
                         source: rowCell.attempt < rowCell.sources.length ? rowCell.sources[rowCell.attempt] : ""
                         sourceSize: Qt.size(64, 64)
                         onStatusChanged: {

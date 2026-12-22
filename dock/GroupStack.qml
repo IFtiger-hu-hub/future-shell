@@ -20,6 +20,13 @@ PopoverPlate {
                 dockView.overGroup = false;
         }
     }
+    onTokenChanged: {
+        if (interactiveOpen) {
+            appMenu.close();
+            nameInput.focus = false;
+            Recents.touch();
+        }
+    }
     Component.onDestruction: if (dockView) dockView.overGroup = false
 
     HoverHandler {
@@ -346,8 +353,8 @@ PopoverPlate {
                 source: cell.attempt < cell.sources.length ? cell.sources[cell.attempt] : ""
                 fillMode: Image.PreserveAspectFit
                 smooth: true
-                mipmap: true
-                asynchronous: false
+                mipmap: false
+                asynchronous: true
                 scale: cellTap.pressed ? 0.92 : (cell.hot ? 1.06 : 1)
                 Behavior on y { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
                 Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }

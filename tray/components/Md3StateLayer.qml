@@ -21,6 +21,7 @@ MouseArea {
     property real pressY: height / 2
     property real circleRadius: 0
     property real endRadiusAtPress: 1
+    property real rippleOpacity: 0
 
     readonly property real stateOpacity: (containsMouse || manualHover) ? hoverOpacity : 0
     readonly property real endRadius: {
@@ -44,7 +45,7 @@ MouseArea {
         pressY = py;
         fadeAnim.stop();
         circleRadius = 1;
-        rippleShape.opacity = pressOpacity;
+        rippleOpacity = pressOpacity;
         endRadiusAtPress = endRadius;
         rippleAnim.restart();
     }
@@ -56,7 +57,7 @@ MouseArea {
 
     onPressed: mouse => triggerRipple(mouse.x, mouse.y)
     onReleased: {
-        if (!rippleAnim.running && rippleShape.opacity > 0)
+        if (!rippleAnim.running && rippleOpacity > 0)
             fadeAnim.start();
     }
     onCanceled: fadeAnim.start()
@@ -78,8 +79,8 @@ MouseArea {
 
     NumberAnimation {
         id: fadeAnim
-        target: rippleShape
-        property: "opacity"
+        target: root
+        property: "rippleOpacity"
         to: 0
         duration: 240
         easing.type: Easing.BezierSpline
@@ -104,55 +105,59 @@ MouseArea {
         }
     }
 
-    Shape {
-        id: rippleShape
+    Loader {
+        id: rippleLoader
         anchors.fill: parent
-        opacity: 0
-        preferredRendererType: Shape.CurveRenderer
-        antialiasing: true
-        visible: opacity > 0.005
+        active: root.rippleOpacity > 0.005
+        sourceComponent: Shape {
+            id: rippleShape
+            anchors.fill: parent
+            opacity: root.rippleOpacity
+            preferredRendererType: Shape.CurveRenderer
+            antialiasing: true
 
-        readonly property real tl: root.clampR(root.topLeftRadius)
-        readonly property real tr: root.clampR(root.topRightRadius)
-        readonly property real br: root.clampR(root.bottomRightRadius)
-        readonly property real bl: root.clampR(root.bottomLeftRadius)
-        readonly property real safeRadius: Math.max(1, root.circleRadius)
+            readonly property real tl: root.clampR(root.topLeftRadius)
+            readonly property real tr: root.clampR(root.topRightRadius)
+            readonly property real br: root.clampR(root.bottomRightRadius)
+            readonly property real bl: root.clampR(root.bottomLeftRadius)
+            readonly property real safeRadius: Math.max(1, root.circleRadius)
 
-        ShapePath {
-            strokeWidth: 0
-            strokeColor: "transparent"
-            fillColor: root.stateColor
-            fillGradient: RadialGradient {
-                centerX: root.pressX
-                centerY: root.pressY
-                centerRadius: rippleShape.safeRadius
-                focalX: root.pressX
-                focalY: root.pressY
+            ShapePath {
+                strokeWidth: 0
+                strokeColor: "transparent"
+                fillColor: root.stateColor
+                fillGradient: RadialGradient {
+                    centerX: root.pressX
+                    centerY: root.pressY
+                    centerRadius: rippleShape.safeRadius
+                    focalX: root.pressX
+                    focalY: root.pressY
 
-                GradientStop {
-                    position: 0.0
-                    color: Qt.alpha(root.stateColor, 1.0)
+                    GradientStop {
+                        position: 0.0
+                        color: Qt.alpha(root.stateColor, 1.0)
+                    }
+                    GradientStop {
+                        position: Math.max(0.01, Math.min(0.98, 1.0 - 0.18 * root.endRadius / rippleShape.safeRadius))
+                        color: Qt.alpha(root.stateColor, 1.0)
+                    }
+                    GradientStop {
+                        position: 1.0
+                        color: Qt.alpha(root.stateColor, Math.max(0, Math.min(1, (rippleShape.safeRadius / root.endRadius - 0.88) / 0.12)))
+                    }
                 }
-                GradientStop {
-                    position: Math.max(0.01, Math.min(0.98, 1.0 - 0.18 * root.endRadius / rippleShape.safeRadius))
-                    color: Qt.alpha(root.stateColor, 1.0)
-                }
-                GradientStop {
-                    position: 1.0
-                    color: Qt.alpha(root.stateColor, Math.max(0, Math.min(1, (rippleShape.safeRadius / root.endRadius - 0.88) / 0.12)))
-                }
+
+                startX: rippleShape.tl
+                startY: 0
+                PathLine { x: root.width - rippleShape.tr; y: 0 }
+                PathArc { relativeX: rippleShape.tr; relativeY: rippleShape.tr; radiusX: rippleShape.tr; radiusY: rippleShape.tr }
+                PathLine { x: root.width; y: root.height - rippleShape.br }
+                PathArc { relativeX: -rippleShape.br; relativeY: rippleShape.br; radiusX: rippleShape.br; radiusY: rippleShape.br }
+                PathLine { x: rippleShape.bl; y: root.height }
+                PathArc { relativeX: -rippleShape.bl; relativeY: -rippleShape.bl; radiusX: rippleShape.bl; radiusY: rippleShape.bl }
+                PathLine { x: 0; y: rippleShape.tl }
+                PathArc { x: rippleShape.tl; y: 0; radiusX: rippleShape.tl; radiusY: rippleShape.tl }
             }
-
-            startX: rippleShape.tl
-            startY: 0
-            PathLine { x: root.width - rippleShape.tr; y: 0 }
-            PathArc { relativeX: rippleShape.tr; relativeY: rippleShape.tr; radiusX: rippleShape.tr; radiusY: rippleShape.tr }
-            PathLine { x: root.width; y: root.height - rippleShape.br }
-            PathArc { relativeX: -rippleShape.br; relativeY: rippleShape.br; radiusX: rippleShape.br; radiusY: rippleShape.br }
-            PathLine { x: rippleShape.bl; y: root.height }
-            PathArc { relativeX: -rippleShape.bl; relativeY: -rippleShape.bl; radiusX: rippleShape.bl; radiusY: rippleShape.bl }
-            PathLine { x: 0; y: rippleShape.tl }
-            PathArc { x: rippleShape.tl; y: 0; radiusX: rippleShape.tl; radiusY: rippleShape.tl }
         }
     }
 }

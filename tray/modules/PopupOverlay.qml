@@ -29,21 +29,19 @@ Variants {
         property real _lastH: ThemeState.sc(400)
         property int _lastRadius: ThemeState.sc(32)
         property int _lastEdgeOffset: ThemeState.sc(18)
-        readonly property bool needsFocusPulse: isOpen
-            && (ThemeState.activePopup === "clipboard"
-                || ThemeState.activePopup === "desktops"
-                || ThemeState.activePopup === "launcher"
-                || ThemeState.activePopup === "wifi")
-        // Tiered cache policy (Eidos-inspired): keep lightweight frequent micro-panels
-        // warm for 30s for instant re-open; free heavy popups right after close.
+        // Tiered cache policy: keep only lightweight frequent micro-panels warm
+        // for 30s; free heavy popups (launcher, quicksettings, notifications) promptly.
         readonly property bool warmCachePopup: latchedPopup === "wifi"
             || latchedPopup === "bluetooth"
             || latchedPopup === "brightness"
+            || latchedPopup === "brightness-osd"
             || latchedPopup === "sound"
+            || latchedPopup === "sound-osd"
             || latchedPopup === "battery"
-            || latchedPopup === "quicksettings"
-            || latchedPopup === "notifications"
-            || latchedPopup === "launcher"
+
+        readonly property bool isOsdPopup: ThemeState.activePopup === "sound-osd"
+            || ThemeState.activePopup === "brightness-osd"
+        readonly property bool interactivePopupOpen: overlayWin.isOpen && !isOsdPopup
 
         visible: true
 
@@ -55,16 +53,44 @@ Variants {
         }
 
         WlrLayershell.namespace: "dock"
-        WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.layer: WlrLayer.Top
         WlrLayershell.keyboardFocus: overlayWin.kbFocusMode
         exclusionMode: ExclusionMode.Ignore
         color: "transparent"
 
+        readonly property bool validMaskBounds: overlayWin.isOpen
+            && splitHost.visualBounds.width > 0
+            && splitHost.visualBounds.height > 0
+
+        readonly property rect inputBounds: {
+            if (overlayWin.interactivePopupOpen && overlayWin.width > 1 && overlayWin.height > 1) {
+                const e = ThemeState.anchorEdge || ThemeState.edgeFor(overlayWin.screenName);
+                const rim = ThemeState.anchorRimCoord;
+                if (rim > 0) {
+                    if (e === "bottom")
+                        return Qt.rect(0, 0, overlayWin.width, Math.max(1, Math.floor(rim)));
+                    if (e === "top") {
+                        const y0 = Math.max(0, Math.ceil(rim));
+                        return Qt.rect(0, y0, overlayWin.width, Math.max(1, overlayWin.height - y0));
+                    }
+                    if (e === "left") {
+                        const x0 = Math.max(0, Math.ceil(rim));
+                        return Qt.rect(x0, 0, Math.max(1, overlayWin.width - x0), overlayWin.height);
+                    }
+                    if (e === "right")
+                        return Qt.rect(0, 0, Math.max(1, Math.floor(rim)), overlayWin.height);
+                }
+            }
+            if (overlayWin.validMaskBounds)
+                return splitHost.visualBounds;
+            return Qt.rect(0, 0, 1, 1);
+        }
+
         mask: Region {
-            x: overlayWin.isOpen ? splitHost.visualBounds.x : 0
-            y: overlayWin.isOpen ? splitHost.visualBounds.y : 0
-            width: overlayWin.isOpen ? splitHost.visualBounds.width : 0
-            height: overlayWin.isOpen ? splitHost.visualBounds.height : 0
+            x: overlayWin.inputBounds.x
+            y: overlayWin.inputBounds.y
+            width: overlayWin.inputBounds.width
+            height: overlayWin.inputBounds.height
         }
 
         BackgroundEffect.blurRegion: Region {
@@ -76,30 +102,24 @@ Variants {
         }
 
         function updateFocusFor(popupName, fromSwitch) {
-            if (!overlayWin.isOpen) {
-                focusPulseTimer.stop();
+            if (!overlayWin.isOpen || popupName === "sound-osd" || popupName === "brightness-osd") {
                 overlayWin.kbFocusMode = WlrKeyboardFocus.None;
                 return;
             }
-            const needPulse = popupName === "clipboard"
+            const wantExclusive = popupName === "clipboard"
                 || popupName === "desktops"
-                || popupName === "launcher"
-                || popupName === "wifi";
-            if (needPulse) {
-                overlayWin.kbFocusMode = WlrKeyboardFocus.Exclusive;
-                focusPulseTimer.restart();
-                Qt.callLater(() => {
-                    if (!overlayWin.isOpen)
-                        return;
-                    if (contentLoader.item && contentLoader.item.activateFocus)
-                        contentLoader.item.activateFocus();
-                    else if (fromSwitch)
-                        splitHost.restoreFocus();
-                });
-            } else {
-                focusPulseTimer.stop();
-                overlayWin.kbFocusMode = WlrKeyboardFocus.OnDemand;
-            }
+                || popupName === "launcher";
+            overlayWin.kbFocusMode = wantExclusive
+                ? WlrKeyboardFocus.Exclusive
+                : WlrKeyboardFocus.OnDemand;
+            Qt.callLater(() => {
+                if (!overlayWin.isOpen)
+                    return;
+                if (contentLoader.item && contentLoader.item.activateFocus)
+                    contentLoader.item.activateFocus();
+                else
+                    splitHost.restoreFocus();
+            });
         }
 
         onCurrentPopupChanged: {
@@ -117,26 +137,8 @@ Variants {
                 latchedPopup = currentPopup;
                 updateFocusFor(currentPopup, switching);
             } else {
-                focusPulseTimer.stop();
                 kbFocusMode = WlrKeyboardFocus.None;
                 switchFade.stop();
-            }
-        }
-
-        Timer {
-            id: focusPulseTimer
-            interval: 75
-            repeat: false
-            onTriggered: {
-                if (overlayWin.isOpen) {
-                    overlayWin.kbFocusMode = WlrKeyboardFocus.OnDemand;
-                    if (contentLoader.item && contentLoader.item.activateFocus)
-                        contentLoader.item.activateFocus();
-                    else
-                        splitHost.restoreFocus();
-                } else {
-                    overlayWin.kbFocusMode = WlrKeyboardFocus.None;
-                }
             }
         }
 
@@ -148,7 +150,6 @@ Variants {
                 if (!overlayWin.isOpen && !splitHost.alive) {
                     overlayWin.keepAlive = false;
                     overlayWin.latchedPopup = "";
-                    Qt.callLater(gc);
                 }
             }
         }
@@ -176,8 +177,29 @@ Variants {
             }
         }
 
+        // Click-outside catcher beneath splitHost: dismisses interactive popups
+        // immediately even when clicking empty desktop wallpaper.
+        MouseArea {
+            id: outsideDismissArea
+            anchors.fill: parent
+            z: 0
+            visible: overlayWin.interactivePopupOpen
+            enabled: visible
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onPressed: mouse => {
+                const vb = splitHost.visualBounds;
+                const inPopup = vb.width > 0 && vb.height > 0
+                    && mouse.x >= vb.x && mouse.x <= (vb.x + vb.width)
+                    && mouse.y >= vb.y && mouse.y <= (vb.y + vb.height);
+                if (inPopup)
+                    return;
+                ThemeState.closePopups();
+            }
+        }
+
         Md3CellSplitHost {
             id: splitHost
+            z: 1
             anchors.fill: parent
             open: overlayWin.isOpen
             cornerRadius: contentLoader.item ? contentLoader.item.preferredCornerRadius : overlayWin._lastRadius
@@ -223,7 +245,9 @@ Variants {
                         case "wifi": return wifiComp;
                         case "bluetooth": return bluetoothComp;
                         case "brightness": return brightnessComp;
+                        case "brightness-osd": return brightnessOsdComp;
                         case "sound": return soundComp;
+                        case "sound-osd": return soundOsdComp;
                         case "battery": return batteryComp;
                         case "notifications": return notificationsComp;
                         case "clipboard": return clipboardComp;
@@ -304,6 +328,28 @@ Variants {
                 screen: overlayWin.screen
                 screenName: overlayWin.screenName
                 isOpen: overlayWin.isOpen && ThemeState.activePopup === "sound"
+                hostSettled: splitHost.settled
+            }
+        }
+
+        Component {
+            id: soundOsdComp
+            QuickOsdPopup {
+                screen: overlayWin.screen
+                screenName: overlayWin.screenName
+                mode: "sound"
+                isOpen: overlayWin.isOpen && ThemeState.activePopup === "sound-osd"
+                hostSettled: splitHost.settled
+            }
+        }
+
+        Component {
+            id: brightnessOsdComp
+            QuickOsdPopup {
+                screen: overlayWin.screen
+                screenName: overlayWin.screenName
+                mode: "brightness"
+                isOpen: overlayWin.isOpen && ThemeState.activePopup === "brightness-osd"
                 hostSettled: splitHost.settled
             }
         }

@@ -3,6 +3,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import QtQuick
 import "../tray/theme"
+import "../shared"
 
 PanelWindow {
     id: dock
@@ -11,6 +12,7 @@ PanelWindow {
     screen: modelData
 
     readonly property string screenName: screen ? screen.name : ""
+    readonly property bool configSettled: Config.ready && Screens.probeReady && Tasks.ready
     readonly property string edge: {
         Config.position;
         Config.screenPositions;
@@ -43,10 +45,47 @@ PanelWindow {
         }
         const slots = (Config.showLauncher ? 1 : 0) + pinApps + dock.runLive + dock.folderLive + (Config.showTrash ? 1 : 0) + 1;
         const autoSeps = (dock.beforePins ? 1 : 0) + (dock.beforeRunning ? 1 : 0) + (dock.beforeWidgets ? 1 : 0) + (dock.beforeTail ? 1 : 0);
-        const est = slots * (base + Config.iconSpacing) + pinSeps * 20 + autoSeps * 16 + Widgets.totalEnabledUnits * (base + Config.iconSpacing) + 32;
+        const est = slots * (base + Config.iconSpacing) + pinSeps * 20 + autoSeps * 16 + dock.effectiveWidgetSpanUnits * (base + Config.iconSpacing) + 32;
         if (est <= dock.maxBody)
             return base;
         return Math.max(28, Math.floor(base * Math.max(0.55, dock.maxBody / est)));
+    }
+    // Width-budget auto-degradation for widgets (computed from unscaled base icon size to avoid binding loops).
+    readonly property int widgetSpanBudget: {
+        const base = Config.iconSize;
+        const step = Math.max(1, base + Config.iconSpacing);
+        const favs = dock.pinnedIds || [];
+        let pinApps = 0;
+        let pinSeps = 0;
+        for (let i = 0; i < favs.length; i++) {
+            if (Config.isSeparator(favs[i]))
+                pinSeps++;
+            else
+                pinApps++;
+        }
+        const slots = (Config.showLauncher ? 1 : 0) + pinApps + dock.runLive + dock.folderLive + (Config.showTrash ? 1 : 0) + 1;
+        const autoSeps = (dock.beforePins ? 1 : 0) + (dock.beforeRunning ? 1 : 0) + (dock.beforeWidgets ? 1 : 0) + (dock.beforeTail ? 1 : 0);
+        const fixedEst = slots * step + pinSeps * 20 + autoSeps * 16 + 32;
+        const remain = dock.maxBody - fixedEst;
+        return Math.max(0, Math.floor(remain / step));
+    }
+    readonly property var effectiveWidgetSpans: {
+        Widgets.available;
+        Config.widgetSpans;
+        const ids = dock.widgetIds || [];
+        if (ids.length === 0)
+            return ({});
+        return Widgets.resolveSpanMap(ids, dock.widgetSpanBudget > 0 ? dock.widgetSpanBudget : ids.length);
+    }
+    readonly property int effectiveWidgetSpanUnits: {
+        const map = dock.effectiveWidgetSpans || ({});
+        const ids = dock.widgetIds || [];
+        let sum = 0;
+        for (let i = 0; i < ids.length; i++) {
+            const wid = ids[i];
+            sum += (map[wid] !== undefined) ? map[wid] : Config.widgetSpanFor(wid, Widgets.defaultSpanFor(wid));
+        }
+        return sum;
     }
     readonly property string hideMode: {
         Config.hideMode;
@@ -221,10 +260,8 @@ PanelWindow {
     readonly property bool hasHoverPopup: (previewOpen && !previewPinned)
         || (folderOpen && !folderPinned)
         || (groupOpen && !groupPinned)
+    readonly property bool hasGlidablePopup: previewOpen || folderOpen || groupOpen
     readonly property bool hasBlockingModal: menuOpen || launcherOpen || settingsHere || widgetOpen
-        || (previewOpen && previewPinned)
-        || (folderOpen && folderPinned)
-        || (groupOpen && groupPinned)
     // Drag-to-merge (experimental groups)
     property int mergeCandidate: -1
     property int mergeIndex: -1
@@ -256,7 +293,7 @@ PanelWindow {
     property string tipShown: ""
     property real lastTipX: 0
     property real lastTipY: 0
-    property bool revealed: !autoHideMode
+    property bool revealed: true
     readonly property real edgeTarget: revealed ? (plateHeight + edgeGap) : peek
     property bool settled: false
     property bool slotsReady: false
@@ -507,6 +544,74 @@ PanelWindow {
             settingsSnap = captureAnchor(settingsIcon);
     }
     readonly property bool popupOpen: menuOpen || settingsHere || previewOpen || launcherOpen || folderOpen || groupOpen || widgetOpen
+    readonly property string activePopupId: {
+        if (settingsHere) return "settings";
+        if (launcherOpen) return "launcher";
+        if (widgetOpen) return "widget:" + activeWidgetId;
+        if (folderOpen) return "folder";
+        if (groupOpen) return "group";
+        if (previewOpen) return "preview";
+        if (menuOpen) return "menu";
+        return "";
+    }
+    onPopupOpenChanged: {
+        popupSwitchHoldTimer.restart();
+        if (popupOpen) {
+            hideTimer.stop();
+            showTimer.stop();
+            revealed = true;
+            ShellBridge.claimSurface("dock", dock.activePopupId, dock.screenName);
+        } else {
+            if (ShellBridge.activeSurfaceOwner === "dock" && (ShellBridge.activeSurfaceScreen === "" || ShellBridge.activeSurfaceScreen === dock.screenName))
+                ShellBridge.releaseSurface("dock", "");
+        }
+    }
+    onActivePopupIdChanged: {
+        if (popupOpen && activePopupId !== "")
+            ShellBridge.claimSurface("dock", activePopupId, dock.screenName);
+    }
+    Connections {
+        target: ShellBridge
+        function onSurfacePreempted(prevOwner, prevId, newOwner, newId) {
+            const preemptedByTray = prevOwner === "dock" && newOwner !== "dock";
+            const preemptedByOtherScreen = prevOwner === "dock" && newOwner === "dock" && ShellBridge.activeSurfaceScreen !== "" && ShellBridge.activeSurfaceScreen !== dock.screenName;
+            if ((preemptedByTray || preemptedByOtherScreen) && dock.popupOpen)
+                dock.dismissPopups();
+        }
+    }
+    onGroupPinnedChanged: if (groupPinned) {
+        popupSwitchHoldTimer.restart();
+        hideTimer.stop();
+        showTimer.stop();
+        revealed = true;
+    }
+    onFolderPinnedChanged: if (folderPinned) {
+        popupSwitchHoldTimer.restart();
+        hideTimer.stop();
+        showTimer.stop();
+        revealed = true;
+    }
+    onPreviewPinnedChanged: if (previewPinned) {
+        popupSwitchHoldTimer.restart();
+        hideTimer.stop();
+        showTimer.stop();
+        revealed = true;
+    }
+    Timer {
+        id: popupSwitchHoldTimer
+        interval: 450
+        repeat: false
+        onTriggered: {
+            if (!dock.wantShow && dock.autoHideMode && !dock.popupOpen && !dock.overlayBusy) {
+                if (Config.hideDelay <= 0)
+                    dock.revealed = false;
+                else {
+                    hideTimer.interval = Config.hideDelay;
+                    hideTimer.restart();
+                }
+            }
+        }
+    }
     readonly property string previewIcon: {
         const entry = Favorites.lookup(previewAppId) || Tasks.resolveEntry(previewAppId);
         const sources = Icons.forEntry(entry);
@@ -522,13 +627,14 @@ PanelWindow {
         const sw = screen ? screen.width : 1280;
         const sh = screen ? screen.height : 800;
         const span = plateHeight + edgeGap;
+        const along = Math.max(plateHeight, bodyWidth);
         if (edge === "top")
-            return { x: sx + cluster.x, y: sy, w: cluster.width, h: span };
+            return { x: sx + Math.round((sw - along) / 2), y: sy, w: along, h: span };
         if (edge === "left")
-            return { x: sx, y: sy + cluster.y, w: span, h: cluster.height };
+            return { x: sx, y: sy + Math.round((sh - along) / 2), w: span, h: along };
         if (edge === "right")
-            return { x: sx + sw - span, y: sy + cluster.y, w: span, h: cluster.height };
-        return { x: sx + cluster.x, y: sy + sh - span, w: cluster.width, h: span };
+            return { x: sx + sw - span, y: sy + Math.round((sh - along) / 2), w: span, h: along };
+        return { x: sx + Math.round((sw - along) / 2), y: sy + sh - span, w: along, h: span };
     }
     readonly property bool fullscreenBlocked: Config.fullscreenInhibit && !popupOpen && !overlayBusy && Tasks.hasFullscreenOn(screen)
     readonly property bool dodged: {
@@ -537,7 +643,7 @@ PanelWindow {
         return Tasks.shouldDodge(screen, dock.hideMode, dockScreenRect);
     }
     readonly property bool wantShow: !fullscreenBlocked && (
-        !dodged || overIcons || overPreview || overWidget || settingsHere || menuOpen || previewOpen || launcherOpen || folderOpen || groupOpen || widgetOpen || overlayBusy || reordering || ipcReveal || dropHint
+        !dodged || overIcons || overPreview || overFolder || overGroup || overWidget || settingsHere || menuOpen || previewOpen || launcherOpen || folderOpen || groupOpen || widgetOpen || overlayBusy || popupSwitchHoldTimer.running || reordering || ipcReveal || dropHint
     )
     readonly property bool tipBlocked: menuOpen || previewOpen || folderOpen || groupOpen || widgetOpen || launcherOpen || settingsHere || overlayBusy
     readonly property string tipText: (tipIcon && overIcons && !tipBlocked) ? tipIcon.tipText : ""
@@ -1517,6 +1623,10 @@ PanelWindow {
         };
     }
 
+    function hoverCloseTimerStop() {
+        hoverCloseTimer.stop();
+    }
+
     function dismissPopups() {
         menuOpen = false;
         previewOpen = false;
@@ -1613,9 +1723,9 @@ PanelWindow {
     function hoverTargetKind(icon) {
         if (!icon)
             return "";
-        if (Config.hoverFolder && icon.kind === "folder")
+        if (icon.kind === "folder")
             return "folder";
-        if (Config.hoverFolder && icon.isGroup)
+        if (icon.isGroup)
             return "group";
         if (Config.hoverPreview && icon.isApp && icon.windows > 0)
             return "preview";
@@ -1624,11 +1734,11 @@ PanelWindow {
 
     function openHoverTarget(icon, kind) {
         if (kind === "folder")
-            openFolder(icon, false);
+            openFolder(icon, folderOpen && folderPinned);
         else if (kind === "group")
-            openGroup(icon, false);
+            openGroup(icon, groupOpen && groupPinned);
         else if (kind === "preview")
-            openPreview(icon, false);
+            openPreview(icon, previewOpen && previewPinned);
     }
 
     function onIconHovered(icon, hovered) {
@@ -1637,7 +1747,7 @@ PanelWindow {
             const kind = (!hasBlockingModal && !reordering) ? hoverTargetKind(icon) : "";
             if (kind !== "") {
                 hoverCandidate = icon;
-                if (hasHoverPopup)
+                if (hasGlidablePopup)
                     openHoverTarget(icon, kind);
                 else
                     hoverPreviewTimer.restart();
@@ -1828,21 +1938,58 @@ PanelWindow {
     }
     onFolderIdsChanged: if (slotsReady) syncSlots(folderModel, folderIds, "folder")
 
+    onConfigSettledChanged: {
+        if (configSettled) {
+            hideTimer.stop();
+            showTimer.stop();
+            revealed = !autoHideMode || wantShow;
+            Qt.callLater(() => { dock.settled = true; });
+        }
+    }
+
     Component.onCompleted: {
         ThemeState.setTrayLauncherHold(dock.screenName, dock.trayLauncherActive);
         syncSlots(pinModel, pinnedIds, "pin");
         syncSlots(runModel, runningIds, "run");
         syncSlots(widgetModel, widgetIds, "widget");
         syncSlots(folderModel, folderIds, "folder");
+        revealed = !autoHideMode || wantShow;
         slotsReady = true;
-        settled = true;
+        if (configSettled)
+            Qt.callLater(() => { dock.settled = true; });
+        else
+            settledFallbackTimer.start();
         Qt.callLater(() => dock.layoutLive = true);
+    }
+
+    Timer {
+        id: settledFallbackTimer
+        interval: 4000
+        repeat: false
+        onTriggered: {
+            if (!dock.settled) {
+                hideTimer.stop();
+                showTimer.stop();
+                dock.revealed = !dock.autoHideMode || dock.wantShow;
+                dock.settled = true;
+            }
+        }
+    }
+
+    onAutoHideModeChanged: {
+        if (!autoHideMode) {
+            hideTimer.stop();
+            showTimer.stop();
+            revealed = true;
+        } else if (!wantShow && !popupOpen && !overlayBusy && !popupSwitchHoldTimer.running) {
+            revealed = false;
+        }
     }
 
     onWantShowChanged: {
         if (wantShow) {
             hideTimer.stop();
-            if (!dock.autoHideMode || Config.showDelay <= 0 || revealed) {
+            if (!dock.autoHideMode || Config.showDelay <= 0 || revealed || popupOpen || popupSwitchHoldTimer.running) {
                 showTimer.stop();
                 revealed = true;
             } else {
@@ -1851,6 +1998,8 @@ PanelWindow {
             }
         } else {
             showTimer.stop();
+            if (popupOpen || overlayBusy || popupSwitchHoldTimer.running)
+                return;
             if (Config.hideDelay <= 0)
                 revealed = false;
             else {
@@ -1877,7 +2026,10 @@ PanelWindow {
     Timer {
         id: hideTimer
         interval: Math.max(1, Config.hideDelay)
-        onTriggered: dock.revealed = false
+        onTriggered: {
+            if (!dock.wantShow && !dock.popupOpen && !dock.overlayBusy && !popupSwitchHoldTimer.running)
+                dock.revealed = false;
+        }
     }
     Timer {
         id: showTimer
@@ -1902,7 +2054,7 @@ PanelWindow {
         id: hoverCloseTimer
         interval: 260
         onTriggered: {
-            if (dock.hoverCandidate)
+            if (dock.hoverCandidate || (Date.now() - dock.lastPopupSwitchMs) < 420)
                 return;
             if (dock.previewOpen && !dock.previewPinned && !dock.overPreview)
                 dock.previewOpen = false;
@@ -2026,16 +2178,16 @@ PanelWindow {
         : Math.max(0, plateLeft - (dock.edge === "right" ? hitLift : 0))
     readonly property int maskTop: dock.fullscreenBlocked ? 0
         : Math.max(0, plateTop - (dock.edge === "bottom" ? hitLift : 0))
-    readonly property int maskRight: dock.fullscreenBlocked ? 0
+    readonly property int maskRight: dock.fullscreenBlocked ? 1
         : Math.min(dock.width, plateLeft + plateW + (dock.edge === "left" ? hitLift : 0))
-    readonly property int maskBottom: dock.fullscreenBlocked ? 0
+    readonly property int maskBottom: dock.fullscreenBlocked ? 1
         : Math.min(dock.height, plateTop + plateH + (dock.edge === "top" ? hitLift : 0))
 
     mask: Region {
         x: dock.maskLeft
         y: dock.maskTop
-        width: Math.max(0, dock.maskRight - dock.maskLeft)
-        height: Math.max(0, dock.maskBottom - dock.maskTop)
+        width: Math.max(1, dock.maskRight - dock.maskLeft)
+        height: Math.max(1, dock.maskBottom - dock.maskTop)
     }
 
     BackgroundEffect.blurRegion: Region {
@@ -2366,6 +2518,9 @@ PanelWindow {
                             required property bool slotLeaving
                             dockView: dock
                             widgetId: slotId
+                            autoSpanUnits: (dock.effectiveWidgetSpans && dock.effectiveWidgetSpans[slotId] !== undefined)
+                                ? dock.effectiveWidgetSpans[slotId]
+                                : 0
                             leaving: slotLeaving
                             enter: dock.layoutLive
                             cellHeight: dock.cellHeight

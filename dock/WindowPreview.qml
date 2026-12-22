@@ -222,7 +222,7 @@ Item {
                     source: root.iconSource
                     fillMode: Image.PreserveAspectFit
                     smooth: true
-                    mipmap: true
+                    mipmap: false
                 }
 
                 Text {
@@ -477,7 +477,7 @@ Item {
                                 cache: false
                                 asynchronous: true
                                 smooth: true
-                                mipmap: true
+                                mipmap: false
                             }
 
                             MultiEffect {
@@ -501,7 +501,7 @@ Item {
                                 fillMode: Image.PreserveAspectFit
                                 opacity: card.isMin ? 0.62 : 0.92
                                 smooth: true
-                                mipmap: true
+                                mipmap: false
                             }
 
                             // Crisp inner frame over the masked screenshot.

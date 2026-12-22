@@ -17,6 +17,7 @@ import signal
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.parse
 from typing import Any, Dict, List, Optional
@@ -103,6 +104,10 @@ class ClipboardManager:
         self.items: List[Dict[str, Any]] = []
         self.last_id: str = ""
         self._suppress_until: float = 0.0
+        self._copy_procs: List[subprocess.Popen] = []
+        self._fetch_lock = threading.Lock()
+        self._fetching: bool = False
+        self._fetch_pending: bool = False
         _migrate_legacy_clipboard()
         os.makedirs(IMG_DIR, exist_ok=True)
         self._load()
@@ -184,17 +189,24 @@ class ClipboardManager:
         self._save()
         self.sync_out()
 
-    def _store_image_bytes(self, raw: bytes, hint_mime: str = "image/png", label: str = "") -> bool:
+    def _reap_copy_procs(self) -> None:
+        alive: List[subprocess.Popen] = []
+        for proc in self._copy_procs:
+            if proc.poll() is None:
+                alive.append(proc)
+        self._copy_procs = alive
+
+    def _prepare_image_item(self, raw: bytes, hint_mime: str = "image/png", label: str = "") -> Optional[Dict[str, Any]]:
         if not raw or len(raw) > MAX_IMAGE_BYTES:
-            return False
+            return None
         try:
             im = Image.open(io.BytesIO(raw))
             im.load()
             w, h = im.size
         except Exception:
-            return False
+            return None
         if w <= 0 or h <= 0:
-            return False
+            return None
 
         if hint_mime in ("image/jpeg", "image/webp", "image/png"):
             ext = ".jpg" if hint_mime == "image/jpeg" else (".webp" if hint_mime == "image/webp" else ".png")
@@ -209,17 +221,14 @@ class ClipboardManager:
 
         digest = hashlib.sha256(out_bytes).hexdigest()[:16]
         item_id = f"img_{digest}"
-        if item_id == self.last_id and self.items and self.items[0].get("id") == item_id:
-            return True
-
         out_path = os.path.join(IMG_DIR, f"{digest}{ext}")
         if not os.path.isfile(out_path):
-            tmp = out_path + ".tmp"
+            tmp = out_path + f".{os.getpid()}.tmp"
             with open(tmp, "wb") as f:
                 f.write(out_bytes)
             os.replace(tmp, out_path)
 
-        self._prepend_item({
+        return {
             "kind": "image",
             "id": item_id,
             "path": out_path,
@@ -229,15 +238,15 @@ class ClipboardManager:
             "sizeKb": max(1, int(round(len(out_bytes) / 1024.0))),
             "label": label,
             "ts": int(time.time() * 1000),
-        })
-        return True
+        }
 
-    def on_selection_changed(self, state: str) -> None:
-        if state in ("nil", "clear", "sensitive"):
-            return
-        if time.monotonic() < self._suppress_until:
-            return
+    def _commit_fetched_item(self, item: Dict[str, Any]) -> bool:
+        item_id = str(item.get("id") or "")
+        if item_id and not (item_id == self.last_id and self.items and self.items[0].get("id") == item_id):
+            self._prepend_item(item)
+        return False
 
+    def _fetch_selection_once(self) -> Optional[Dict[str, Any]]:
         try:
             res = subprocess.run(
                 ["wl-paste", "--list-types"],
@@ -246,13 +255,13 @@ class ClipboardManager:
                 timeout=1.5,
             )
             if res.returncode != 0:
-                return
+                return None
             offered = [line.strip() for line in res.stdout.splitlines() if line.strip()]
         except Exception:
-            return
+            return None
 
         if not offered or "x-kde-passwordManagerHint" in offered:
-            return
+            return None
 
         chosen_img_mime: Optional[str] = None
         for m in IMAGE_MIMES:
@@ -272,8 +281,10 @@ class ClipboardManager:
                     capture_output=True,
                     timeout=3.0,
                 )
-                if p.returncode == 0 and self._store_image_bytes(p.stdout, chosen_img_mime):
-                    return
+                if p.returncode == 0:
+                    item = self._prepare_image_item(p.stdout, chosen_img_mime)
+                    if item is not None:
+                        return item
             except Exception:
                 pass
 
@@ -293,8 +304,9 @@ class ClipboardManager:
                         with open(local_path, "rb") as f:
                             raw = f.read()
                         mime_guess = "image/jpeg" if ext in (".jpg", ".jpeg") else (f"image/{ext[1:]}" if ext != ".jpg" else "image/png")
-                        if self._store_image_bytes(raw, mime_guess, label=os.path.basename(local_path)):
-                            return
+                        item = self._prepare_image_item(raw, mime_guess, label=os.path.basename(local_path))
+                        if item is not None:
+                            return item
             except Exception:
                 pass
 
@@ -304,7 +316,7 @@ class ClipboardManager:
                 text_mime = cand
                 break
         if text_mime is None:
-            return
+            return None
 
         try:
             t = subprocess.run(
@@ -313,26 +325,48 @@ class ClipboardManager:
                 timeout=1.5,
             )
             if t.returncode != 0:
-                return
+                return None
             txt = t.stdout.decode("utf-8", errors="replace")
         except Exception:
-            return
+            return None
 
         if not txt or not txt.strip():
-            return
+            return None
         digest = hashlib.sha256(txt.encode("utf-8")).hexdigest()[:16]
-        item_id = f"txt_{digest}"
-        if item_id == self.last_id and self.items and self.items[0].get("id") == item_id:
-            return
-
-        self._prepend_item({
+        return {
             "kind": "text",
-            "id": item_id,
+            "id": f"txt_{digest}",
             "text": txt,
             "ts": int(time.time() * 1000),
-        })
+        }
+
+    def _fetch_selection_worker(self) -> None:
+        while True:
+            item = self._fetch_selection_once()
+            if item is not None:
+                GLib.idle_add(self._commit_fetched_item, item)
+            with self._fetch_lock:
+                if self._fetch_pending:
+                    self._fetch_pending = False
+                    continue
+                self._fetching = False
+                return
+
+    def on_selection_changed(self, state: str) -> None:
+        self._reap_copy_procs()
+        if state in ("nil", "clear", "sensitive"):
+            return
+        if time.monotonic() < self._suppress_until:
+            return
+        with self._fetch_lock:
+            if self._fetching:
+                self._fetch_pending = True
+                return
+            self._fetching = True
+        threading.Thread(target=self._fetch_selection_worker, daemon=True).start()
 
     def activate(self, item_id: str) -> None:
+        self._reap_copy_procs()
         target = next((it for it in self.items if it.get("id") == item_id), None)
         if not target:
             return
@@ -348,12 +382,13 @@ class ClipboardManager:
             mime = str(target.get("mime") or "image/png")
             if os.path.isfile(path):
                 with open(path, "rb") as f:
-                    subprocess.Popen(
+                    p = subprocess.Popen(
                         ["wl-copy", "--type", mime],
                         stdin=f,
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
                     )
+                    self._copy_procs.append(p)
         else:
             txt = str(target.get("text") or "")
             p = subprocess.Popen(
@@ -368,6 +403,7 @@ class ClipboardManager:
                     p.stdin.close()
                 except OSError:
                     pass
+            self._copy_procs.append(p)
 
     def remove(self, item_id: str) -> None:
         self.items = [it for it in self.items if it.get("id") != item_id]
@@ -599,6 +635,102 @@ def register_global_shortcuts(bus: dbus.Bus, mgr: ClipboardManager) -> None:
         sys.stderr.flush()
 
 
+class BrightnessManager:
+    """Zero-fork org.kde.ScreenBrightness D-Bus reader/writer & signal watcher."""
+
+    SVC = "org.kde.ScreenBrightness"
+    ROOT_PATH = "/org/kde/ScreenBrightness"
+    ROOT_IFACE = "org.kde.ScreenBrightness"
+    DISP_IFACE = "org.kde.ScreenBrightness.Display"
+    PROPS_IFACE = "org.freedesktop.DBus.Properties"
+
+    def __init__(self, bus: dbus.Bus) -> None:
+        self.bus = bus
+        self._pending_sync: int = 0
+        try:
+            self.bus.add_signal_receiver(
+                self._on_signal,
+                dbus_interface=self.ROOT_IFACE,
+                bus_name=self.SVC,
+            )
+        except Exception:
+            pass
+
+    def _on_signal(self, *_args: Any) -> None:
+        if self._pending_sync:
+            return
+        self._pending_sync = GLib.timeout_add(40, self._flush_signal_sync)
+
+    def _flush_signal_sync(self) -> bool:
+        self._pending_sync = 0
+        self.sync_out()
+        return False
+
+    def read_displays(self) -> List[Dict[str, Any]]:
+        out: List[Dict[str, Any]] = []
+        try:
+            names = self.bus.call_blocking(
+                self.SVC,
+                self.ROOT_PATH,
+                self.PROPS_IFACE,
+                "Get",
+                "ss",
+                [self.ROOT_IFACE, "DisplaysDBusNames"],
+                timeout=0.5,
+            )
+            for raw_d in names:
+                d = str(raw_d)
+                props = self.bus.call_blocking(
+                    self.SVC,
+                    f"{self.ROOT_PATH}/{d}",
+                    self.PROPS_IFACE,
+                    "GetAll",
+                    "s",
+                    [self.DISP_IFACE],
+                    timeout=0.5,
+                )
+                mx = max(1, int(props.get("MaxBrightness", 1)))
+                val = int(props.get("Brightness", mx))
+                out.append({
+                    "id": d,
+                    "label": str(props.get("Label", d)),
+                    "internal": bool(props.get("IsInternal", False)),
+                    "brightness": val,
+                    "max": mx,
+                    "ratio": max(0.05, min(1.0, float(val) / float(mx))),
+                })
+            out.sort(key=lambda x: (0 if x["internal"] else 1, x["id"]))
+        except Exception:
+            return []
+        return out
+
+    def sync_out(self) -> None:
+        emit({"event": "brightness", "displays": self.read_displays()})
+
+    def set_many(self, items: Any) -> None:
+        if not isinstance(items, list):
+            return
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            did = str(item.get("id") or "")
+            if not did:
+                continue
+            try:
+                val = int(item.get("val", 0))
+                self.bus.call_blocking(
+                    self.SVC,
+                    f"{self.ROOT_PATH}/{did}",
+                    self.DISP_IFACE,
+                    "SetBrightness",
+                    "iu",
+                    [dbus.Int32(val), dbus.UInt32(0)],
+                    timeout=0.4,
+                )
+            except Exception:
+                pass
+
+
 def main() -> int:
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     bus = dbus.SessionBus()
@@ -606,6 +738,8 @@ def main() -> int:
 
     mgr = ClipboardManager(bus)
     mgr.sync_out()
+    bright_mgr = BrightnessManager(bus)
+    bright_mgr.sync_out()
     _bridge = register_dbus_launcher(bus, mgr)
     register_global_shortcuts(bus, mgr)
 
@@ -630,8 +764,12 @@ def main() -> int:
 
     def _cleanup_and_quit(*_args: Any) -> bool:
         _kill_watcher()
+        mgr._reap_copy_procs()
         loop.quit()
         return False
+
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, _cleanup_and_quit)
+    GLib.unix_signal_add(GLib.PRIORITY_DEFAULT, signal.SIGINT, _cleanup_and_quit)
 
     if watch_proc.stdout is not None:
         def _on_watch_out(fd: int, cond: int) -> bool:
@@ -664,6 +802,10 @@ def main() -> int:
                 mgr.remove(str(msg.get("id") or ""))
             elif cmd == "clear":
                 mgr.clear()
+            elif cmd == "brightness-refresh":
+                bright_mgr.sync_out()
+            elif cmd == "brightness-set":
+                bright_mgr.set_many(msg.get("items"))
             elif cmd == "shade-window":
                 run_shade_window(bus, str(msg.get("action") or ""), msg.get("handles"))
             elif cmd == "set-desktop":

@@ -379,10 +379,10 @@ Item {
                                     onClicked: {
                                         const e = rowRect.modelData;
                                         if (e.hasChildren) {
-                                            menuStack.push(subMenuComp.createObject(null, {
+                                            menuStack.push(subMenuComp, {
                                                 handle: e,
                                                 isSubMenu: true
-                                            }));
+                                            });
                                         } else {
                                             e.triggered();
                                             ThemeState.closePopups();

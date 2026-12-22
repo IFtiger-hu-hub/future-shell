@@ -1,3 +1,4 @@
+//@ pragma RenderControl
 //@ pragma UseQApplication
 
 import QtQuick
@@ -66,5 +67,10 @@ ShellRoot {
     LazyLoader {
         active: SystemServices.activeToasts.length > 0
         NotificationToast {}
+    }
+
+    LazyLoader {
+        active: DockMod.Config.widgetOn("Translate")
+        DockMod.TranslateCursorPill {}
     }
 }

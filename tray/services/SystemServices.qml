@@ -73,7 +73,7 @@ Singleton {
     }
 
     readonly property var audioSink: Pipewire.defaultAudioSink
-    readonly property real volume: (audioSink && audioSink.audio && !isNaN(audioSink.audio.volume)) ? Math.max(0, Math.min(1.5, audioSink.audio.volume)) : 0.5
+    readonly property real volume: (audioSink && audioSink.audio && typeof audioSink.audio.volume === "number" && !isNaN(audioSink.audio.volume)) ? Math.max(0, Math.min(1.5, audioSink.audio.volume)) : 0.5
     readonly property bool muted: audioSink && audioSink.audio ? audioSink.audio.muted : false
     readonly property string volumeIcon: {
         if (muted || volume <= 0.01)
@@ -274,65 +274,40 @@ Singleton {
         function onScreenCountChanged() { root.refreshBrightness(); }
     }
 
-    Process {
-        id: brightReadProc
-        command: [
-            "python3", "-c",
-            "import subprocess, json\n" +
-            "try:\n" +
-            "    names = json.loads(subprocess.check_output(['busctl','--user','-j','get-property','org.kde.ScreenBrightness','/org/kde/ScreenBrightness','org.kde.ScreenBrightness','DisplaysDBusNames'], text=True))['data']\n" +
-            "    out = []\n" +
-            "    for d in names:\n" +
-            "        props = json.loads(subprocess.check_output(['busctl','--user','-j','call','org.kde.ScreenBrightness','/org/kde/ScreenBrightness/'+d,'org.freedesktop.DBus.Properties','GetAll','s','org.kde.ScreenBrightness.Display'], text=True))['data'][0]\n" +
-            "        mx = max(1, int(props['MaxBrightness']['data']))\n" +
-            "        val = int(props['Brightness']['data'])\n" +
-            "        out.append({'id': d, 'label': str(props['Label']['data']), 'internal': bool(props['IsInternal']['data']), 'brightness': val, 'max': mx, 'ratio': max(0.05, min(1.0, val / mx))})\n" +
-            "    out.sort(key=lambda x: (0 if x['internal'] else 1, x['id']))\n" +
-            "    print(json.dumps(out))\n" +
-            "except Exception:\n" +
-            "    print('[]')\n"
-        ]
-        stdout: StdioCollector { id: brightOut }
-        onExited: code => {
-            if (code === 0) {
-                try {
-                    const list = JSON.parse(brightOut.text.trim() || "[]");
-                    if (Array.isArray(list) && list.length > 0) {
-                        const now = Date.now();
-                        const nextRatios = Object.assign({}, root.displayRatios);
-                        for (let i = 0; i < list.length; i++) {
-                            const d = list[i];
-                            const age = now - (root._brightWriteAt[d.id] || 0);
-                            if (root._pendingBright[d.id] === undefined && age > 900)
-                                nextRatios[d.id] = d.ratio;
-                        }
-                        root.displayRatios = nextRatios;
-
-                        // Keep displayBrightnessList reference stable if IDs & labels match so Repeater never tears down delegates mid-drag
-                        let sameMeta = list.length === root.displayBrightnessList.length;
-                        if (sameMeta) {
-                            for (let i = 0; i < list.length; i++) {
-                                const a = list[i];
-                                const b = root.displayBrightnessList[i];
-                                if (!b || a.id !== b.id || a.label !== b.label || a.internal !== b.internal || a.max !== b.max) {
-                                    sameMeta = false;
-                                    break;
-                                }
-                            }
-                        }
-                        if (!sameMeta)
-                            root.displayBrightnessList = list;
-                        root.hasBacklight = true;
-                        const internal = list.find(d => d.internal) || list[0];
-                        if (internal && nextRatios[internal.id] !== undefined)
-                            root.brightness = nextRatios[internal.id];
-                        return;
-                    }
-                } catch (e) {}
+    function _applyBrightnessList(list) {
+        if (Array.isArray(list) && list.length > 0) {
+            const now = Date.now();
+            const nextRatios = Object.assign({}, root.displayRatios);
+            for (let i = 0; i < list.length; i++) {
+                const d = list[i];
+                const age = now - (root._brightWriteAt[d.id] || 0);
+                if (root._pendingBright[d.id] === undefined && age > 900)
+                    nextRatios[d.id] = d.ratio;
             }
-            if (!brightCtlReadProc.running)
-                brightCtlReadProc.running = true;
+            root.displayRatios = nextRatios;
+
+            // Keep displayBrightnessList reference stable if IDs & labels match so Repeater never tears down delegates mid-drag
+            let sameMeta = list.length === root.displayBrightnessList.length;
+            if (sameMeta) {
+                for (let i = 0; i < list.length; i++) {
+                    const a = list[i];
+                    const b = root.displayBrightnessList[i];
+                    if (!b || a.id !== b.id || a.label !== b.label || a.internal !== b.internal || a.max !== b.max) {
+                        sameMeta = false;
+                        break;
+                    }
+                }
+            }
+            if (!sameMeta)
+                root.displayBrightnessList = list;
+            root.hasBacklight = true;
+            const internal = list.find(d => d.internal) || list[0];
+            if (internal && nextRatios[internal.id] !== undefined)
+                root.brightness = nextRatios[internal.id];
+            return;
         }
+        if (!brightCtlReadProc.running)
+            brightCtlReadProc.running = true;
     }
 
     Process {
@@ -357,15 +332,11 @@ Singleton {
 
     Process {
         id: brightSetProc
-        onExited: {
-            if (Object.keys(root._pendingBright).length > 0)
-                brightFlushTimer.restart();
-        }
     }
 
     Timer {
         id: brightFlushTimer
-        interval: 75
+        interval: 30
         repeat: false
         onTriggered: root._flushPendingBrightness()
     }
@@ -373,7 +344,7 @@ Singleton {
     function _flushPendingBrightness() {
         const pending = root._pendingBright;
         const keys = Object.keys(pending);
-        if (keys.length === 0 || brightSetProc.running)
+        if (keys.length === 0)
             return;
         root._pendingBright = ({});
         const now = Date.now();
@@ -383,20 +354,18 @@ Singleton {
             return { id: k, val: pending[k] };
         });
         root._brightWriteAt = stamps;
-        brightSetProc.command = [
-            "python3", "-c",
-            "import subprocess, json, sys\n" +
-            "for item in json.loads(sys.argv[1]):\n" +
-            "    subprocess.run(['qdbus6','org.kde.ScreenBrightness','/org/kde/ScreenBrightness/'+item['id'],'org.kde.ScreenBrightness.Display.SetBrightness',str(int(item['val'])),'0'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n",
-            JSON.stringify(pairs)
-        ];
-        brightSetProc.running = true;
+        if (clipDaemonProc.running) {
+            clipDaemonProc.write(JSON.stringify({ cmd: "brightness-set", items: pairs }) + "\n");
+        }
     }
 
     function refreshBrightness() {
         root._lastBrightReadMs = Date.now();
-        if (!brightReadProc.running)
-            brightReadProc.running = true;
+        if (clipDaemonProc.running) {
+            clipDaemonProc.write('{"cmd":"brightness-refresh"}\n');
+        } else if (!brightCtlReadProc.running) {
+            brightCtlReadProc.running = true;
+        }
     }
 
     function ensureFreshBrightness() {
@@ -451,6 +420,14 @@ Singleton {
                 return d.ratio;
         }
         return root.brightness;
+    }
+
+    function setScreenBrightness(screen, v) {
+        const d = displayForScreen(screen);
+        if (d)
+            setDisplayBrightness(d.id, v);
+        else
+            setBrightness(v);
     }
 
     function stepScreenBrightness(screen, delta) {
@@ -513,6 +490,7 @@ Singleton {
     property string wifiSsid: ""
     property int wifiSignal: 0
     property var wifiList: []
+    property string _wifiListSig: ""
     property string _wifiDevActiveSsid: ""
 
     function _splitNmcliLine(line) {
@@ -574,7 +552,7 @@ Singleton {
 
     Process {
         id: wifiListProc
-        environment: ({ LC_ALL: "C" })
+        environment: ({ LC_ALL: "C.UTF-8" })
         command: ["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", "no"]
         stdout: StdioCollector { id: wifiListOut }
         onExited: code => {
@@ -620,7 +598,12 @@ Singleton {
             items.sort((a, b) => (b.active - a.active) || (b.signal - a.signal));
             root.wifiSsid = connectedSsid;
             root.wifiSignal = connectedSig;
-            root.wifiList = items.slice(0, 8);
+            const sliced = items.slice(0, 8);
+            const sig = JSON.stringify(sliced);
+            if (sig !== root._wifiListSig) {
+                root._wifiListSig = sig;
+                root.wifiList = sliced;
+            }
         }
     }
 
@@ -629,7 +612,11 @@ Singleton {
             wifiRadioProc.running = true;
         if (!wifiDevProc.running)
             wifiDevProc.running = true;
-        if (!wifiListProc.running) {
+        const needList = rescan === true
+            || ThemeState.activePopup === "wifi"
+            || ThemeState.activePopup === "quicksettings"
+            || root.wifiList.length === 0;
+        if (needList && !wifiListProc.running) {
             wifiListProc.command = ["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "dev", "wifi", "list", "--rescan", rescan === true ? "auto" : "no"];
             wifiListProc.running = true;
         }
@@ -647,6 +634,7 @@ Singleton {
 
     Process {
         id: wifiConnectProc
+        environment: ({ LC_ALL: "C.UTF-8" })
         stdout: StdioCollector { id: wifiConnectOut }
         stderr: StdioCollector { id: wifiConnectErr }
         onExited: code => {
@@ -662,14 +650,42 @@ Singleton {
         }
     }
 
+    readonly property string _wifiConnectScript: [
+        'SSID="$1"; PASS="$2"; export LC_ALL=C.UTF-8',
+        'MATCH_UUIDS=()',
+        'while IFS=: read -r uuid ctype; do',
+        '  [ "$ctype" = "802-11-wireless" ] || continue',
+        '  cssid="$(nmcli -g 802-11-wireless.ssid con show "$uuid" 2>/dev/null || true)"',
+        '  [ "$cssid" = "$SSID" ] && MATCH_UUIDS+=("$uuid")',
+        'done < <(nmcli -t -f UUID,TYPE con show 2>/dev/null)',
+        'if [ -n "$PASS" ]; then',
+        '  if [ "${#MATCH_UUIDS[@]}" -gt 0 ]; then',
+        '    PRIMARY="${MATCH_UUIDS[0]}"',
+        '    if nmcli con mod "$PRIMARY" 802-11-wireless-security.psk-flags 0 802-11-wireless-security.psk "$PASS" 2>/dev/null; then',
+        '      nmcli con up "$PRIMARY" && exit 0',
+        '      exit $?',
+        '    fi',
+        '    for u in "${MATCH_UUIDS[@]}"; do nmcli con delete "$u" >/dev/null 2>&1 || true; done',
+        '  fi',
+        '  if ! nmcli dev wifi connect "$SSID" password "$PASS"; then',
+        '    nmcli dev wifi rescan >/dev/null 2>&1 || true',
+        '    sleep 1',
+        '    nmcli dev wifi connect "$SSID" password "$PASS"',
+        '  fi',
+        'else',
+        '  if [ "${#MATCH_UUIDS[@]}" -gt 0 ]; then',
+        '    nmcli con up "${MATCH_UUIDS[0]}" && exit 0',
+        '  fi',
+        '  if ! nmcli dev wifi connect "$SSID"; then',
+        '    nmcli dev wifi rescan >/dev/null 2>&1 || true',
+        '    sleep 1',
+        '    nmcli dev wifi connect "$SSID"',
+        '  fi',
+        'fi'
+    ].join("\n")
+
     function connectWifi(ssid) {
-        if (!ssid)
-            return;
-        root.wifiError = "";
-        root.wifiConnectingSsid = ssid;
-        wifiConnectProc.running = false;
-        wifiConnectProc.command = ["nmcli", "dev", "wifi", "connect", ssid];
-        wifiConnectProc.running = true;
+        connectWifiWithPassword(ssid, "");
     }
 
     function connectWifiWithPassword(ssid, password) {
@@ -678,10 +694,7 @@ Singleton {
         root.wifiError = "";
         root.wifiConnectingSsid = ssid;
         wifiConnectProc.running = false;
-        if (password && password.length > 0)
-            wifiConnectProc.command = ["nmcli", "dev", "wifi", "connect", ssid, "password", password];
-        else
-            wifiConnectProc.command = ["nmcli", "dev", "wifi", "connect", ssid];
+        wifiConnectProc.command = ["bash", "-c", root._wifiConnectScript, "--", ssid, password || ""];
         wifiConnectProc.running = true;
     }
 
@@ -793,17 +806,32 @@ Singleton {
     Process { id: notifSaveProc }
     Process { id: clipSaveProc }
 
+    Timer {
+        id: notifSaveTimer
+        interval: 300
+        repeat: false
+        onTriggered: {
+            if (!root._notifsLoaded)
+                return;
+            if (notifSaveProc.running) {
+                restart();
+                return;
+            }
+            const payload = JSON.stringify(root.notificationHistory.slice(0, 50));
+            notifSaveProc.command = [
+                "python3", "-c",
+                "import os, sys; p = sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); t = p + '.tmp'; open(t, 'w').write(sys.argv[2]); os.replace(t, p)",
+                root.notificationsPersistPath,
+                payload
+            ];
+            notifSaveProc.running = true;
+        }
+    }
+
     function _saveNotifications() {
         if (!_notifsLoaded)
             return;
-        const payload = JSON.stringify(root.notificationHistory.slice(0, 50));
-        notifSaveProc.command = [
-            "python3", "-c",
-            "import os, sys; p = sys.argv[1]; os.makedirs(os.path.dirname(p), exist_ok=True); t = p + '.tmp'; open(t, 'w').write(sys.argv[2]); os.replace(t, p)",
-            root.notificationsPersistPath,
-            payload
-        ];
-        notifSaveProc.running = true;
+        notifSaveTimer.restart();
     }
 
     function _recomputeUnread() {
@@ -1156,6 +1184,8 @@ Singleton {
                     const msg = JSON.parse(raw);
                     if (msg.event === "sync" && Array.isArray(msg.items)) {
                         root.clipboardHistory = msg.items;
+                    } else if (msg.event === "brightness" && Array.isArray(msg.displays)) {
+                        root._applyBrightnessList(msg.displays);
                     } else if (msg.event === "close-popups") {
                         ThemeState.closePopups();
                     } else if (msg.event === "toggle-launcher") {
@@ -1463,6 +1493,7 @@ Singleton {
 
     property var windowList: []
     property int tasksRevision: 0
+    property bool tasksReady: false
     property string _winSig: ""
 
     function _toBox(r) {
@@ -1493,6 +1524,15 @@ Singleton {
         return cx >= screen.x && cx < screen.x + screen.width && cy >= screen.y && cy < screen.y + screen.height;
     }
 
+    function hasAnyActiveWindow() {
+        const list = root.windowList || [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].active && !list[i].minimized && !list[i].hidden)
+                return true;
+        }
+        return false;
+    }
+
     function hasFullscreenOn(screen) {
         const list = root.windowList || [];
         const curDesk = root.currentDesktopId;
@@ -1502,6 +1542,17 @@ Singleton {
                 return true;
         }
         return false;
+    }
+
+    function fullscreenAppOn(screen) {
+        const list = root.windowList || [];
+        const curDesk = root.currentDesktopId;
+        for (let i = 0; i < list.length; i++) {
+            const w = list[i];
+            if (!w.minimized && !w.hidden && w.fullscreen && isWindowOnDesktop(w, curDesk) && _windowOnScreen(w, screen))
+                return String(w.appId || "");
+        }
+        return "";
     }
 
     function shouldDodge(screen, hideMode, barRect) {
@@ -1546,6 +1597,12 @@ Singleton {
             const onAll = trayTasksModel.data(idx, root.roleIsOnAllVirtualDesktops) === true;
             const appName = String(trayTasksModel.data(idx, root.roleAppName) || "");
             const appId = String(trayTasksModel.data(idx, root.roleAppId) || "");
+            const lowId = appId.trim().toLowerCase().replace(/\.desktop$/, "");
+            if (lowId === "quickshell" || lowId === "org.quickshell"
+                    || lowId === "future-shell" || lowId === "org.quickshell.future-shell"
+                    || lowId === "future-dock" || lowId === "org.quickshell.future-dock"
+                    || lowId === "future-dockbar")
+                return;
             const title = String(trayTasksModel.data(idx, 0) || appName || appId || "窗口");
             const entry = {
                 key: keyStr,
@@ -1588,6 +1645,8 @@ Singleton {
             }
         }
         const sig = sigs.join("|");
+        if (out.length > 0 && !root.tasksReady)
+            root.tasksReady = true;
         if (sig === root._winSig)
             return;
         root._winSig = sig;
@@ -1616,6 +1675,21 @@ Singleton {
         id: winRebuildTimer
         interval: 40
         onTriggered: root._rebuildWindows()
+    }
+
+    Timer {
+        id: trayTasksReadyTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            root._rebuildWindows();
+            root.tasksReady = true;
+        }
+    }
+
+    Component.onCompleted: {
+        root._rebuildWindows();
+        trayTasksReadyTimer.start();
     }
 
     Connections {

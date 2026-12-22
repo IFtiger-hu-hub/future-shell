@@ -137,6 +137,8 @@ Item {
     readonly property real anchorReachAlong: posNeckR + Math.max(barFilletK, bridgeK) + effBarThick * 2.2 + 24
     readonly property int capWrapPad: Math.ceil(effBarThick * 0.78 + 6)
 
+    // Quantize stageBox to 64px buckets so ShaderEffectSource FBO is not
+    // destroyed & reallocated every animation frame (60-120x/s -> ~1-2x).
     readonly property int boxX: {
         let x0 = Math.min(bodyX, contentCenterX - cHalfW) - shaderPad;
         if (edge === "left") {
@@ -145,7 +147,7 @@ Item {
         } else if (!isVerticalBar) {
             x0 = Math.min(x0, clampedAnchor - anchorReachAlong);
         }
-        return Math.max(0, Math.floor(x0));
+        return Math.max(0, Math.floor(x0 / 64) * 64);
     }
     readonly property int boxY: {
         let y0 = Math.min(bodyY, contentCenterY - cHalfH) - shaderPad;
@@ -155,7 +157,7 @@ Item {
         } else if (isVerticalBar) {
             y0 = Math.min(y0, clampedAnchor - anchorReachAlong);
         }
-        return Math.max(0, Math.floor(y0));
+        return Math.max(0, Math.floor(y0 / 64) * 64);
     }
     readonly property int boxRight: {
         let x1 = Math.max(bodyX + bodyW, contentCenterX + cHalfW) + shaderPad;
@@ -165,7 +167,7 @@ Item {
         } else if (!isVerticalBar) {
             x1 = Math.max(x1, clampedAnchor + anchorReachAlong);
         }
-        return Math.min(Math.max(1, Math.ceil(width)), Math.ceil(x1));
+        return Math.min(Math.max(1, Math.ceil(width)), Math.ceil(x1 / 64) * 64);
     }
     readonly property int boxBottom: {
         let y1 = Math.max(bodyY + bodyH, contentCenterY + cHalfH) + shaderPad;
@@ -175,7 +177,7 @@ Item {
         } else if (isVerticalBar) {
             y1 = Math.max(y1, clampedAnchor + anchorReachAlong);
         }
-        return Math.min(Math.max(1, Math.ceil(height)), Math.ceil(y1));
+        return Math.min(Math.max(1, Math.ceil(height)), Math.ceil(y1 / 64) * 64);
     }
     readonly property int boxW: Math.max(1, boxRight - boxX)
     readonly property int boxH: Math.max(1, boxBottom - boxY)
@@ -213,7 +215,7 @@ Item {
         ShaderEffectSource {
             id: contentCanvasSrc
             anchors.fill: parent
-            sourceItem: (root.active && stageBox.visible) ? contentCanvas : null
+            sourceItem: (root.active && stageBox.visible && root.hasContent) ? contentCanvas : null
             hideSource: true
             live: stageBox.visible && root.hasContent
             smooth: true

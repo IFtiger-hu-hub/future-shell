@@ -488,6 +488,8 @@ Item {
                                     anchors.fill: parent
                                     source: SystemServices.activePlayer ? (SystemServices.activePlayer.trackArtUrl || "") : ""
                                     fillMode: Image.PreserveAspectCrop
+                                    asynchronous: true
+                                    sourceSize: Qt.size(104, 104)
                                     smooth: true
                                 }
                             }

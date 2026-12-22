@@ -189,43 +189,49 @@ Item {
         z: 2
     }
 
-    Shape {
-        id: flareShape
-        visible: root.inverted
+    Loader {
+        id: flareLoader
+        active: root.inverted
+        visible: active
         x: root.vertEdge ? 0 : -root.flare
         y: root.vertEdge ? -root.flare : 0
         width: root.vertEdge ? root.width : (root.width + root.flare * 2)
         height: root.vertEdge ? (root.height + root.flare * 2) : root.height
-        preferredRendererType: Shape.CurveRenderer
-        antialiasing: true
         z: 1
 
-        ShapePath {
-            fillColor: root._animFill
-            strokeColor: "transparent"
-            strokeWidth: 0
-            PathSvg { path: root.fillOutline }
-        }
-        ShapePath {
-            fillColor: "transparent"
-            strokeColor: "transparent"
-            strokeWidth: 0
-            fillGradient: LinearGradient {
-                y1: 0
-                y2: flareShape.height
-                GradientStop { position: 0.0; color: ThemeState.useBlur ? ThemeState.sheenTop : "transparent" }
-                GradientStop { position: 0.40; color: "transparent" }
-                GradientStop { position: 1.0; color: ThemeState.useBlur ? ThemeState.sheenBottom : "transparent" }
+        sourceComponent: Shape {
+            id: flareShape
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            antialiasing: true
+
+            ShapePath {
+                fillColor: root._animFill
+                strokeColor: "transparent"
+                strokeWidth: 0
+                PathSvg { path: root.fillOutline }
             }
-            PathSvg { path: root.fillOutline }
-        }
-        ShapePath {
-            fillColor: "transparent"
-            strokeColor: root._animBorder
-            strokeWidth: 1.1
-            joinStyle: ShapePath.RoundJoin
-            capStyle: ShapePath.RoundCap
-            PathSvg { path: root.rimOutline }
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: "transparent"
+                strokeWidth: 0
+                fillGradient: LinearGradient {
+                    y1: 0
+                    y2: flareShape.height
+                    GradientStop { position: 0.0; color: ThemeState.useBlur ? ThemeState.sheenTop : "transparent" }
+                    GradientStop { position: 0.40; color: "transparent" }
+                    GradientStop { position: 1.0; color: ThemeState.useBlur ? ThemeState.sheenBottom : "transparent" }
+                }
+                PathSvg { path: root.fillOutline }
+            }
+            ShapePath {
+                fillColor: "transparent"
+                strokeColor: root._animBorder
+                strokeWidth: 1.1
+                joinStyle: ShapePath.RoundJoin
+                capStyle: ShapePath.RoundCap
+                PathSvg { path: root.rimOutline }
+            }
         }
     }
 

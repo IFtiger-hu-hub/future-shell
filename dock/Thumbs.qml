@@ -34,7 +34,6 @@ Singleton {
             return;
         root.shots = ({});
         root.revision++;
-        Qt.callLater(gc);
     }
 
     function scheduleClear() {

@@ -77,7 +77,7 @@ Item {
                 desktopLabel: deskLabel
             });
         }
-        return out.slice(0, 8);
+        return out.slice(0, 4);
     }
 
     function windowsForDesktop(desktopId) {

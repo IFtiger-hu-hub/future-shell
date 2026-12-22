@@ -339,8 +339,8 @@ Item {
                                             source: (card.isImage && card.modelData.path) ? ("file://" + card.modelData.path) : ""
                                             fillMode: Image.PreserveAspectFit
                                             asynchronous: true
-                                            cache: false
-                                            mipmap: true
+                                            cache: true
+                                            mipmap: false
                                             smooth: true
                                             sourceSize: Qt.size(480, 260)
                                         }

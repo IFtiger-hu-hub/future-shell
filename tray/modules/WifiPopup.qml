@@ -27,11 +27,6 @@ Item {
     readonly property int preferredCornerRadius: ThemeState.sc(28)
     readonly property int preferredEdgeOffset: ThemeState.sc(18)
 
-    function activateFocus() {
-        if (passwordSsid !== "")
-            Qt.callLater(() => { /* active inline input grabs focus on creation */ });
-    }
-
     onIsOpenChanged: {
         if (isOpen) {
             SystemServices.wifiError = "";
@@ -264,6 +259,7 @@ Item {
 
                         // Inline password entry right under the selected network (Eidos-inspired)
                         Rectangle {
+                            id: pwRow
                             visible: isExpandingPw
                             Layout.fillWidth: true
                             height: ThemeState.sc(42)
@@ -271,6 +267,22 @@ Item {
                             color: ThemeState.wellBg
                             border.width: 1
                             border.color: ThemeState.m3primary
+                            onVisibleChanged: {
+                                if (visible) {
+                                    pwInput.text = wifiRoot.passwordDraft;
+                                    Qt.callLater(() => pwInput.forceActiveFocus());
+                                }
+                            }
+
+                            function submitPassword() {
+                                Qt.inputMethod.commit();
+                                const s = modelData.ssid;
+                                const pw = pwInput.text;
+                                wifiRoot.passwordSsid = "";
+                                wifiRoot.passwordDraft = "";
+                                pwInput.text = "";
+                                SystemServices.connectWifiWithPassword(s, pw);
+                            }
 
                             RowLayout {
                                 anchors.fill: parent
@@ -287,18 +299,16 @@ Item {
                                     echoMode: wifiRoot.showPassword ? TextInput.Normal : TextInput.Password
                                     selectByMouse: true
                                     clip: true
-                                    text: wifiRoot.passwordDraft
-                                    onTextChanged: wifiRoot.passwordDraft = text
-                                    onAccepted: {
-                                        const s = modelData.ssid;
-                                        const pw = wifiRoot.passwordDraft;
-                                        wifiRoot.passwordSsid = "";
-                                        wifiRoot.passwordDraft = "";
-                                        SystemServices.connectWifiWithPassword(s, pw);
-                                    }
-                                    Component.onCompleted: {
+                                    onTextChanged: {
                                         if (netDelegate.isExpandingPw)
+                                            wifiRoot.passwordDraft = text;
+                                    }
+                                    onAccepted: pwRow.submitPassword()
+                                    Component.onCompleted: {
+                                        if (netDelegate.isExpandingPw) {
+                                            text = wifiRoot.passwordDraft;
                                             Qt.callLater(() => pwInput.forceActiveFocus());
+                                        }
                                     }
 
                                     Text {
@@ -346,13 +356,7 @@ Item {
                                     Md3StateLayer {
                                         radius: ThemeState.sc(14)
                                         stateColor: ThemeState.m3onPrimary
-                                        onClicked: {
-                                            const s = modelData.ssid;
-                                            const pw = wifiRoot.passwordDraft;
-                                            wifiRoot.passwordSsid = "";
-                                            wifiRoot.passwordDraft = "";
-                                            SystemServices.connectWifiWithPassword(s, pw);
-                                        }
+                                        onClicked: pwRow.submitPassword()
                                     }
                                 }
                             }

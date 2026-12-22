@@ -268,55 +268,60 @@ Item {
                         color: ThemeState.m3primary
                     }
 
-                    // Velocity teardrop handle + trailing liquid droplet bridge (0 blur FBOs)
-                    Shape {
-                        id: dropShape
-                        preferredRendererType: Shape.CurveRenderer
+                    // Velocity teardrop handle + trailing liquid droplet bridge (lazy-loaded only while dragging)
+                    Loader {
+                        active: vectorDragLayer.visible
                         x: -trackBox.padX
                         anchors.verticalCenter: parent.verticalCenter
                         width: trackBox.width + trackBox.padX * 2
                         height: ThemeState.sc(32)
 
-                        readonly property string dropPath: {
-                            const cy = height * 0.5;
-                            const headRx = Math.max(ThemeState.sc(7), (ThemeState.sc(15) + trackBox.stretchExtra) * 0.5);
-                            const headRy = (root.dragging ? ThemeState.sc(20) : ThemeState.sc(17)) * 0.5;
-                            const hx = trackBox.padX + trackBox.headCenterX;
-                            const tx = trackBox.padX + trackBox.tailCenterX;
-                            const dx = hx - tx;
-                            const adx = Math.abs(dx);
-                            if (adx < 2.0) {
+                        sourceComponent: Shape {
+                            id: dropShape
+                            anchors.fill: parent
+                            preferredRendererType: Shape.CurveRenderer
+
+                            readonly property string dropPath: {
+                                const cy = height * 0.5;
+                                const headRx = Math.max(ThemeState.sc(7), (ThemeState.sc(15) + trackBox.stretchExtra) * 0.5);
+                                const headRy = (root.dragging ? ThemeState.sc(20) : ThemeState.sc(17)) * 0.5;
+                                const hx = trackBox.padX + trackBox.headCenterX;
+                                const tx = trackBox.padX + trackBox.tailCenterX;
+                                const dx = hx - tx;
+                                const adx = Math.abs(dx);
+                                if (adx < 2.0) {
+                                    const k = 0.5523;
+                                    return "M " + (hx - headRx).toFixed(2) + " " + cy.toFixed(2)
+                                        + " C " + (hx - headRx).toFixed(2) + " " + (cy - headRy * k).toFixed(2) + ", " + (hx - headRx * k).toFixed(2) + " " + (cy - headRy).toFixed(2) + ", " + hx.toFixed(2) + " " + (cy - headRy).toFixed(2)
+                                        + " C " + (hx + headRx * k).toFixed(2) + " " + (cy - headRy).toFixed(2) + ", " + (hx + headRx).toFixed(2) + " " + (cy - headRy * k).toFixed(2) + ", " + (hx + headRx).toFixed(2) + " " + cy.toFixed(2)
+                                        + " C " + (hx + headRx).toFixed(2) + " " + (cy + headRy * k).toFixed(2) + ", " + (hx + headRx * k).toFixed(2) + " " + (cy + headRy).toFixed(2) + ", " + hx.toFixed(2) + " " + (cy + headRy).toFixed(2)
+                                        + " C " + (hx - headRx * k).toFixed(2) + " " + (cy + headRy).toFixed(2) + ", " + (hx - headRx).toFixed(2) + " " + (cy + headRy * k).toFixed(2) + ", " + (hx - headRx).toFixed(2) + " " + cy.toFixed(2)
+                                        + " Z";
+                                }
+                                // Teardrop stretching toward tail
+                                const dir = dx >= 0 ? 1 : -1;
+                                const frontX = hx + dir * headRx * 0.85;
+                                const tailR = Math.max(ThemeState.sc(4.5), Math.min(headRy * 0.85, ThemeState.sc(6.5) + adx * 0.08));
+                                const backX = tx - dir * tailR;
+                                const span = Math.abs(frontX - backX);
+                                const domeC = frontX - dir * Math.min(span * 0.34, headRx * 0.85);
                                 const k = 0.5523;
-                                return "M " + (hx - headRx).toFixed(2) + " " + cy.toFixed(2)
-                                    + " C " + (hx - headRx).toFixed(2) + " " + (cy - headRy * k).toFixed(2) + ", " + (hx - headRx * k).toFixed(2) + " " + (cy - headRy).toFixed(2) + ", " + hx.toFixed(2) + " " + (cy - headRy).toFixed(2)
-                                    + " C " + (hx + headRx * k).toFixed(2) + " " + (cy - headRy).toFixed(2) + ", " + (hx + headRx).toFixed(2) + " " + (cy - headRy * k).toFixed(2) + ", " + (hx + headRx).toFixed(2) + " " + cy.toFixed(2)
-                                    + " C " + (hx + headRx).toFixed(2) + " " + (cy + headRy * k).toFixed(2) + ", " + (hx + headRx * k).toFixed(2) + " " + (cy + headRy).toFixed(2) + ", " + hx.toFixed(2) + " " + (cy + headRy).toFixed(2)
-                                    + " C " + (hx - headRx * k).toFixed(2) + " " + (cy + headRy).toFixed(2) + ", " + (hx - headRx).toFixed(2) + " " + (cy + headRy * k).toFixed(2) + ", " + (hx - headRx).toFixed(2) + " " + cy.toFixed(2)
+                                return "M " + backX.toFixed(2) + " " + cy.toFixed(2)
+                                    + " C " + backX.toFixed(2) + " " + (cy - tailR * k).toFixed(2) + ", " + (tx - dir * tailR * 0.3).toFixed(2) + " " + (cy - tailR).toFixed(2) + ", " + (tx + dir * Math.min(span * 0.25, tailR)).toFixed(2) + " " + (cy - Math.max(3, tailR * 0.65)).toFixed(2)
+                                    + " C " + (hx - dir * headRx * 0.95).toFixed(2) + " " + (cy - headRy).toFixed(2) + ", " + domeC.toFixed(2) + " " + (cy - headRy).toFixed(2) + ", " + hx.toFixed(2) + " " + (cy - headRy).toFixed(2)
+                                    + " C " + (hx + dir * headRx * k).toFixed(2) + " " + (cy - headRy).toFixed(2) + ", " + frontX.toFixed(2) + " " + (cy - headRy * k).toFixed(2) + ", " + frontX.toFixed(2) + " " + cy.toFixed(2)
+                                    + " C " + frontX.toFixed(2) + " " + (cy + headRy * k).toFixed(2) + ", " + (hx + dir * headRx * k).toFixed(2) + " " + (cy + headRy).toFixed(2) + ", " + hx.toFixed(2) + " " + (cy + headRy).toFixed(2)
+                                    + " C " + domeC.toFixed(2) + " " + (cy + headRy).toFixed(2) + ", " + (hx - dir * headRx * 0.95).toFixed(2) + " " + (cy + headRy).toFixed(2) + ", " + (tx + dir * Math.min(span * 0.25, tailR)).toFixed(2) + " " + (cy + Math.max(3, tailR * 0.65)).toFixed(2)
+                                    + " C " + (tx - dir * tailR * 0.3).toFixed(2) + " " + (cy + tailR).toFixed(2) + ", " + backX.toFixed(2) + " " + (cy + tailR * k).toFixed(2) + ", " + backX.toFixed(2) + " " + cy.toFixed(2)
                                     + " Z";
                             }
-                            // Teardrop stretching toward tail
-                            const dir = dx >= 0 ? 1 : -1;
-                            const frontX = hx + dir * headRx * 0.85;
-                            const tailR = Math.max(ThemeState.sc(4.5), Math.min(headRy * 0.85, ThemeState.sc(6.5) + adx * 0.08));
-                            const backX = tx - dir * tailR;
-                            const span = Math.abs(frontX - backX);
-                            const domeC = frontX - dir * Math.min(span * 0.34, headRx * 0.85);
-                            const k = 0.5523;
-                            return "M " + backX.toFixed(2) + " " + cy.toFixed(2)
-                                + " C " + backX.toFixed(2) + " " + (cy - tailR * k).toFixed(2) + ", " + (tx - dir * tailR * 0.3).toFixed(2) + " " + (cy - tailR).toFixed(2) + ", " + (tx + dir * Math.min(span * 0.25, tailR)).toFixed(2) + " " + (cy - Math.max(3, tailR * 0.65)).toFixed(2)
-                                + " C " + (hx - dir * headRx * 0.95).toFixed(2) + " " + (cy - headRy).toFixed(2) + ", " + domeC.toFixed(2) + " " + (cy - headRy).toFixed(2) + ", " + hx.toFixed(2) + " " + (cy - headRy).toFixed(2)
-                                + " C " + (hx + dir * headRx * k).toFixed(2) + " " + (cy - headRy).toFixed(2) + ", " + frontX.toFixed(2) + " " + (cy - headRy * k).toFixed(2) + ", " + frontX.toFixed(2) + " " + cy.toFixed(2)
-                                + " C " + frontX.toFixed(2) + " " + (cy + headRy * k).toFixed(2) + ", " + (hx + dir * headRx * k).toFixed(2) + " " + (cy + headRy).toFixed(2) + ", " + hx.toFixed(2) + " " + (cy + headRy).toFixed(2)
-                                + " C " + domeC.toFixed(2) + " " + (cy + headRy).toFixed(2) + ", " + (hx - dir * headRx * 0.95).toFixed(2) + " " + (cy + headRy).toFixed(2) + ", " + (tx + dir * Math.min(span * 0.25, tailR)).toFixed(2) + " " + (cy + Math.max(3, tailR * 0.65)).toFixed(2)
-                                + " C " + (tx - dir * tailR * 0.3).toFixed(2) + " " + (cy + tailR).toFixed(2) + ", " + backX.toFixed(2) + " " + (cy + tailR * k).toFixed(2) + ", " + backX.toFixed(2) + " " + cy.toFixed(2)
-                                + " Z";
-                        }
 
-                        ShapePath {
-                            fillColor: ThemeState.m3primary
-                            strokeColor: "transparent"
-                            strokeWidth: 0
-                            PathSvg { path: dropShape.dropPath }
+                            ShapePath {
+                                fillColor: ThemeState.m3primary
+                                strokeColor: "transparent"
+                                strokeWidth: 0
+                                PathSvg { path: dropShape.dropPath }
+                            }
                         }
                     }
                 }

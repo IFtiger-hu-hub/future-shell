@@ -28,8 +28,7 @@ Item {
     readonly property int preferredEdgeOffset: ThemeState.sc(18)
 
     function activateFocus() {
-        appLauncher.opened = false;
-        appLauncher.opened = true;
+        appLauncher.focusSearch();
     }
 
     QtObject {

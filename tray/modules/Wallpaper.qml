@@ -34,7 +34,7 @@ Variants {
             )
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            cache: false
+            cache: true
             smooth: true
         }
 

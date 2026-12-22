@@ -39,9 +39,12 @@ Singleton {
     property var apps: ({})
     property var windowList: []
     property int revision: 0
+    property int structureRevision: 0
+    property bool ready: false
     property int activityRev: 0
     property int actionSyncTicks: 0
     property string signature: ""
+    property string _structureSig: ""
     readonly property string shadeScript: {
         const url = Qt.resolvedUrl("../shared/helper/kwin-shade.py").toString();
         return decodeURIComponent(url.replace(/^file:\/\//, ""));
@@ -143,6 +146,15 @@ Singleton {
     function isActive(id) {
         const rec = root.info(id);
         return rec ? rec.active : false;
+    }
+
+    function hasAnyActiveWindow() {
+        const list = root.windowList || [];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].active && !list[i].minimized && !list[i].hidden)
+                return true;
+        }
+        return false;
     }
 
     function toBox(r) {
@@ -387,6 +399,43 @@ Singleton {
             root.runShade("unshade-only", [handle]);
         root.scheduleSync();
         return true;
+    }
+
+    function raiseByHint(appIdHint, titleHint) {
+        const aHint = root.key(appIdHint);
+        const tHint = String(titleHint || "").trim().toLowerCase();
+        if (!aHint && !tHint)
+            return false;
+        const appKeys = Object.keys(root.apps || {});
+        // 1. Exact key match first
+        if (aHint && root.apps[aHint]) {
+            const list = root.allWindowIndexes(aHint);
+            if (list.length > 0)
+                return root.raise(list[0]);
+        }
+        // 2. Fuzzy match against app key, appName, or window titles (handles SNI ids like "wechat_123" / "微信")
+        for (let i = 0; i < appKeys.length; i++) {
+            const k = appKeys[i];
+            const rec = root.apps[k];
+            const kLow = k.toLowerCase();
+            const matchedId = aHint && (kLow.indexOf(aHint) >= 0 || aHint.indexOf(kLow) >= 0);
+            let matchedTitle = false;
+            if (!matchedId && tHint && rec && Array.isArray(rec.titles)) {
+                for (let j = 0; j < rec.titles.length; j++) {
+                    const wt = String(rec.titles[j] || "").toLowerCase();
+                    if (wt && (wt.indexOf(tHint) >= 0 || tHint.indexOf(wt) >= 0)) {
+                        matchedTitle = true;
+                        break;
+                    }
+                }
+            }
+            if (matchedId || matchedTitle) {
+                const list = root.allWindowIndexes(k);
+                if (list.length > 0)
+                    return root.raise(list[0]);
+            }
+        }
+        return false;
     }
 
     function activate(id) {
@@ -838,11 +887,23 @@ Singleton {
         actionSyncTimer.restart();
     }
 
+    Timer {
+        id: tasksReadyTimer
+        interval: 120
+        repeat: false
+        onTriggered: {
+            root.rebuild();
+            root.ready = true;
+        }
+    }
+
     function isSelfEntry(id, appId) {
         const a = root.key(id);
         const b = root.key(appId);
         return a === "org.quickshell.future-dock" || b === "org.quickshell.future-dock"
             || a === "org.quickshell.future-shell" || b === "org.quickshell.future-shell"
+            || a === "org.quickshell" || b === "org.quickshell"
+            || a === "quickshell" || b === "quickshell"
             || a === "future-dock" || b === "future-dock"
             || a === "future-dockbar" || b === "future-dockbar"
             || a === "future-shell" || b === "future-shell";
@@ -945,6 +1006,7 @@ Singleton {
         }
 
         const parts = [];
+        const structParts = [];
         for (const id of Object.keys(next).sort()) {
             const rec = next[id];
             const geomSig = rec.winEntries.map(w =>
@@ -959,16 +1021,34 @@ Singleton {
                 + Math.round(w.geom.x / 8) + "," + Math.round(w.geom.y / 8) + ","
                 + Math.round(w.geom.w / 8) + "," + Math.round(w.geom.h / 8)
             ).join(";");
+            structParts.push(id + ":" + rec.windows);
             parts.push(id + ":" + rec.windows + ":" + rec.active + ":" + rec.minimized + ":" + geomSig + ":" + rec.titles.join("\t"));
         }
         const signature = parts.join("|");
+        const structSig = structParts.join("|");
+        if (winList.length > 0 && !root.ready)
+            root.ready = true;
         if (signature === root.signature)
             return;
         root.signature = signature;
         root.windowList = winList;
         root.apps = next;
+        if (structSig !== root._structureSig) {
+            root._structureSig = structSig;
+            root.structureRevision++;
+        }
         root.revision++;
     }
 
-    Component.onCompleted: rebuild()
+    Connections {
+        target: ShellBridge
+        function onRaiseAppRequested(appId, title) {
+            root.raiseByHint(appId, title);
+        }
+    }
+
+    Component.onCompleted: {
+        rebuild();
+        tasksReadyTimer.start();
+    }
 }

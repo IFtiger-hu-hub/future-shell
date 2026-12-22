@@ -434,7 +434,7 @@ Item {
 
     Timer {
         id: openGraceTimer
-        interval: 220
+        interval: 420
         repeat: false
         onTriggered: root._graceExpired = true
     }
@@ -442,7 +442,9 @@ Item {
     Connections {
         target: SystemServices
         function onExternalWindowActivated() {
-            if (root.open && root._graceExpired && (Date.now() - ThemeState.lastSwitchMs) > 280)
+            if (root.open && root._graceExpired && !root.animating
+                    && SystemServices.hasAnyActiveWindow()
+                    && !ThemeState.barHovered && (Date.now() - ThemeState.lastSwitchMs) > 450)
                 ThemeState.closePopups();
         }
     }
@@ -604,8 +606,8 @@ Item {
             onActiveFocusChanged: {
                 if (activeFocus)
                     root._hadFocus = true;
-                else if (root.open && root._hadFocus && root._graceExpired
-                        && !ThemeState.barHovered && (Date.now() - ThemeState.lastSwitchMs) > 280)
+                else if (root.open && root._hadFocus && root._graceExpired && !root.animating
+                        && !ThemeState.barHovered && (Date.now() - ThemeState.lastSwitchMs) > 450)
                     ThemeState.closePopups();
             }
         }

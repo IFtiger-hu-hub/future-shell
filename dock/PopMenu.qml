@@ -465,8 +465,8 @@ Item {
                             sourceSize: Qt.size(32, 32)
                             source: row.modelData.iconSource || ""
                             smooth: true
-                            mipmap: true
-                            asynchronous: false
+                            mipmap: false
+                            asynchronous: true
                         }
                         Glyph {
                             visible: !row.divider && !row.header && !row.modelData.iconSource && !!row.modelData.icon
