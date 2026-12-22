@@ -23,8 +23,51 @@ Singleton {
     property bool trayExpanded: true
     property string barHideMode: "always"  // "always" | "auto" | "dodge-active" | "dodge-maximized" | "dodge-windows"
     property bool barFullscreenInhibit: true
+    property var hideFullscreenWhitelist: []
+    property var hideMaximizedWhitelist: []
     property int barShowDelay: 0
     property int barHideDelay: 520
+
+    function _normalizeAppKey(name) {
+        return String(name || "").trim().toLowerCase();
+    }
+
+    function isWindowWhitelisted(kind, appClass) {
+        const key = _normalizeAppKey(appClass);
+        if (key === "")
+            return false;
+        const list = (kind === "fullscreen") ? (hideFullscreenWhitelist || []) : (hideMaximizedWhitelist || []);
+        for (let i = 0; i < list.length; i++) {
+            const entry = _normalizeAppKey(list[i]);
+            if (entry !== "" && (key === entry || key.indexOf(entry) >= 0))
+                return true;
+        }
+        return false;
+    }
+
+    function addWhitelist(kind, appClass) {
+        const key = _normalizeAppKey(appClass);
+        if (key === "")
+            return;
+        const prop = (kind === "fullscreen") ? "hideFullscreenWhitelist" : "hideMaximizedWhitelist";
+        const cur = Array.isArray(root[prop]) ? root[prop].slice() : [];
+        if (cur.indexOf(key) < 0) {
+            cur.push(key);
+            root[prop] = cur;
+            root.saveState();
+        }
+    }
+
+    function removeWhitelist(kind, appClass) {
+        const key = _normalizeAppKey(appClass);
+        const prop = (kind === "fullscreen") ? "hideFullscreenWhitelist" : "hideMaximizedWhitelist";
+        const cur = Array.isArray(root[prop]) ? root[prop] : [];
+        const next = cur.filter(item => _normalizeAppKey(item) !== key);
+        if (next.length !== cur.length) {
+            root[prop] = next;
+            root.saveState();
+        }
+    }
     property bool dnd: false
     property bool nightLight: false
     property real uiScale: 1.0
@@ -407,6 +450,47 @@ Singleton {
     property string trayLauncherScreen: ""
     property var activeTrayMenuHandle: null
     property var activeTrayMenuActions: []
+    property bool osdPopupHovered: false
+
+    Timer {
+        id: osdAutoCloseTimer
+        interval: 1350
+        repeat: false
+        onTriggered: {
+            if ((root.activePopup === "sound-osd" || root.activePopup === "brightness-osd") && !root.osdPopupHovered)
+                root.closePopups();
+        }
+    }
+
+    onOsdPopupHoveredChanged: {
+        if (!osdPopupHovered && (activePopup === "sound-osd" || activePopup === "brightness-osd"))
+            osdAutoCloseTimer.restart();
+        else if (osdPopupHovered)
+            osdAutoCloseTimer.stop();
+    }
+
+    function bumpOsdAutoClose() {
+        if (activePopup === "sound-osd" || activePopup === "brightness-osd")
+            osdAutoCloseTimer.restart();
+    }
+
+    function showOsdPopup(name, screenName, anchor) {
+        if (name !== "sound-osd" && name !== "brightness-osd")
+            return;
+        // Keep full sound/brightness/quicksettings open if the user explicitly opened them.
+        if (activePopup === "sound" || activePopup === "brightness" || activePopup === "quicksettings")
+            return;
+        if (activePopup !== name || activeScreenName !== (screenName || activeScreenName)) {
+            lastSwitchMs = Date.now();
+            applyAnchor(anchor);
+            activeScreenName = screenName || activeScreenName;
+            activePopup = name;
+            activeTrayMenuHandle = null;
+            activeTrayMenuActions = [];
+            ShellBridge.claimSurface("tray", name, activeScreenName);
+        }
+        osdAutoCloseTimer.restart();
+    }
     property real trayMenuAnchorX: 0
     property real trayMenuAnchorY: 0
     property string activeTrayMenuTitle: ""
@@ -461,6 +545,7 @@ Singleton {
     readonly property int durStandard: 260
 
     property bool _suppressSave: true
+    property bool configReady: false
 
     function applyAnchor(anchor) {
         const fallbackEdge = edgeFor(activeScreenName);
@@ -493,6 +578,7 @@ Singleton {
         activePopup = name;
         activeTrayMenuHandle = null;
         activeTrayMenuActions = [];
+        ShellBridge.claimSurface("tray", name, activeScreenName);
     }
 
     function openPopupPreservingAnchor(name, screenName) {
@@ -503,6 +589,7 @@ Singleton {
         activePopup = name;
         activeTrayMenuHandle = null;
         activeTrayMenuActions = [];
+        ShellBridge.claimSurface("tray", name, activeScreenName);
     }
 
     function openTrayMenu(handle, title, anchorX, anchorY, screenName, anchor) {
@@ -519,6 +606,7 @@ Singleton {
         activeScreenName = screenName || activeScreenName;
         activePopup = "traymenu";
         activeTrayMenuActions = [];
+        ShellBridge.claimSurface("tray", "traymenu", activeScreenName);
     }
 
     function openTrayActionMenu(title, actions, anchorX, anchorY, screenName, anchor) {
@@ -547,12 +635,16 @@ Singleton {
         activeScreenName = screenName || activeScreenName;
         activePopup = "traymenu";
         activeTrayMenuHandle = null;
+        ShellBridge.claimSurface("tray", "traymenu", activeScreenName);
     }
 
     function closePopups() {
+        const hadPopup = activePopup !== "";
         activePopup = "";
         activeTrayMenuHandle = null;
         activeTrayMenuActions = [];
+        if (hadPopup)
+            ShellBridge.releaseSurface("tray", "");
     }
 
     property var _alivePopups: ({})
@@ -657,6 +749,8 @@ Singleton {
             trayExpanded: root.trayExpanded,
             barHideMode: root.barHideMode,
             barFullscreenInhibit: root.barFullscreenInhibit,
+            hideFullscreenWhitelist: root.hideFullscreenWhitelist,
+            hideMaximizedWhitelist: root.hideMaximizedWhitelist,
             dnd: root.dnd,
             nightLight: root.nightLight,
             uiScale: root.uiScale,
@@ -676,6 +770,7 @@ Singleton {
     function loadFromText(raw) {
         if (!raw || !raw.trim()) {
             _suppressSave = false;
+            configReady = true;
             return;
         }
         try {
@@ -709,6 +804,10 @@ Singleton {
                 barHideMode = d.barHideMode;
             if (typeof d.barFullscreenInhibit === "boolean")
                 barFullscreenInhibit = d.barFullscreenInhibit;
+            if (Array.isArray(d.hideFullscreenWhitelist))
+                hideFullscreenWhitelist = d.hideFullscreenWhitelist;
+            if (Array.isArray(d.hideMaximizedWhitelist))
+                hideMaximizedWhitelist = d.hideMaximizedWhitelist;
             if (typeof d.dnd === "boolean")
                 dnd = d.dnd;
             if (typeof d.nightLight === "boolean")
@@ -719,6 +818,7 @@ Singleton {
                 morphFeel = d.morphFeel;
         } catch (e) {}
         _suppressSave = false;
+        configReady = true;
     }
 
     Process { id: saveProc }
@@ -755,6 +855,13 @@ Singleton {
                 root.saveState();
             }
         }
+        function onSurfacePreempted(prevOwner, prevId, newOwner, newId) {
+            if (prevOwner === "tray" && newOwner !== "tray" && root.activePopup !== "") {
+                root.activePopup = "";
+                root.activeTrayMenuHandle = null;
+                root.activeTrayMenuActions = [];
+            }
+        }
     }
 
     Timer {
@@ -763,6 +870,7 @@ Singleton {
         repeat: false
         onTriggered: {
             root._suppressSave = false;
+            root.configReady = true;
             if (!stateFile.text || !stateFile.text().trim())
                 root.saveState();
         }

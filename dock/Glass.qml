@@ -37,6 +37,96 @@ Item {
         return Math.max(0, Math.min(fillet, room));
     }
 
+    readonly property string rimOutline: {
+        if (!inverted || width <= 2 || height <= 2)
+            return "";
+        const f = flare;
+        const r = outerRadius;
+        if (edge === "top") {
+            const w = width + f * 2;
+            const h = height;
+            const p = ["M " + w + " 0"];
+            if (f > 0.5)
+                p.push("A " + f + " " + f + " 0 0 0 " + (w - f) + " " + f);
+            else
+                p.push("L " + (w - f) + " " + f);
+            p.push("L " + (w - f) + " " + (h - r));
+            if (r > 0.5)
+                p.push("A " + r + " " + r + " 0 0 1 " + (w - f - r) + " " + h);
+            p.push("L " + (f + r) + " " + h);
+            if (r > 0.5)
+                p.push("A " + r + " " + r + " 0 0 1 " + f + " " + (h - r));
+            p.push("L " + f + " " + f);
+            if (f > 0.5)
+                p.push("A " + f + " " + f + " 0 0 0 0 0");
+            else
+                p.push("L 0 0");
+            return p.join(" ");
+        }
+        if (edge === "left") {
+            const w = width;
+            const h = height + f * 2;
+            const p = ["M 0 0"];
+            if (f > 0.5)
+                p.push("A " + f + " " + f + " 0 0 0 " + f + " " + f);
+            else
+                p.push("L " + f + " " + f);
+            p.push("L " + (w - r) + " " + f);
+            if (r > 0.5)
+                p.push("A " + r + " " + r + " 0 0 1 " + w + " " + (f + r));
+            p.push("L " + w + " " + (h - f - r));
+            if (r > 0.5)
+                p.push("A " + r + " " + r + " 0 0 1 " + (w - r) + " " + (h - f));
+            p.push("L " + f + " " + (h - f));
+            if (f > 0.5)
+                p.push("A " + f + " " + f + " 0 0 0 0 " + h);
+            else
+                p.push("L 0 " + h);
+            return p.join(" ");
+        }
+        if (edge === "right") {
+            const w = width;
+            const h = height + f * 2;
+            const p = ["M " + w + " " + h];
+            if (f > 0.5)
+                p.push("A " + f + " " + f + " 0 0 0 " + (w - f) + " " + (h - f));
+            else
+                p.push("L " + (w - f) + " " + (h - f));
+            p.push("L " + r + " " + (h - f));
+            if (r > 0.5)
+                p.push("A " + r + " " + r + " 0 0 1 0 " + (h - f - r));
+            p.push("L 0 " + (f + r));
+            if (r > 0.5)
+                p.push("A " + r + " " + r + " 0 0 1 " + r + " " + f);
+            p.push("L " + (w - f) + " " + f);
+            if (f > 0.5)
+                p.push("A " + f + " " + f + " 0 0 0 " + w + " 0");
+            else
+                p.push("L " + w + " 0");
+            return p.join(" ");
+        }
+        // bottom (default)
+        const w = width + f * 2;
+        const h = height;
+        const p = ["M 0 " + h];
+        if (f > 0.5)
+            p.push("A " + f + " " + f + " 0 0 0 " + f + " " + (h - f));
+        else
+            p.push("L " + f + " " + (h - f));
+        p.push("L " + f + " " + (r > 0.5 ? r : 0));
+        if (r > 0.5)
+            p.push("A " + r + " " + r + " 0 0 1 " + (f + r) + " 0");
+        p.push("L " + (w - f - r) + " 0");
+        if (r > 0.5)
+            p.push("A " + r + " " + r + " 0 0 1 " + (w - f) + " " + r);
+        p.push("L " + (w - f) + " " + (h - f));
+        if (f > 0.5)
+            p.push("A " + f + " " + f + " 0 0 0 " + w + " " + h);
+        else
+            p.push("L " + w + " " + h);
+        return p.join(" ");
+    }
+
     readonly property string outline: {
         const f = flare;
         const r = outerRadius;
@@ -231,7 +321,7 @@ Item {
             strokeWidth: 1
             joinStyle: ShapePath.RoundJoin
             capStyle: ShapePath.RoundCap
-            PathSvg { path: root.outline }
+            PathSvg { path: root.rimOutline }
         }
     }
 

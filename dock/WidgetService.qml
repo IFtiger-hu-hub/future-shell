@@ -9,6 +9,7 @@ import QtQuick
 //   - Persistent countdown timer & 100ms stopwatch
 //   - Zero-key Open-Meteo weather + IP auto-location + geocoding city search + disk JSON cache
 //   - Offline 1900-2100 Chinese Lunar Calendar (农历干支、月份、初一~三十、24节气、常见节日)
+//   - Mainland China statutory holidays & makeup workdays (内置 2025–2027 国务院安排 + 远年自动缓存拉取)
 Singleton {
     id: root
 
@@ -248,13 +249,282 @@ Singleton {
         return "";
     }
 
-    function lunarForDate(dateObj) {
-        const y = dateObj.getFullYear();
-        const m = dateObj.getMonth() + 1;
-        const d = dateObj.getDate();
-        if (y < 1901 || y > 2099)
-            return { monthText: m + "月", dayText: String(d), fullText: m + "月" + d + "日", yearGanZhi: "", badgeText: String(d), isFestival: false };
+    // ─────────────── 2b. Mainland China Statutory Holidays & Workday Adjustments ───────────────
+    property var remoteHolidays: ({})
+    property int holidayDataRevision: 0
+    property var _holidayFetchingYears: ({})
+    property var _holidayFailedYears: ({})
 
+    readonly property string holidayCachePath: stateDir + "/holidays.json"
+
+    // Official State Council schedules (国务院办公厅关于部分节假日安排的通知)
+    // Entry format: "YYYY-MM-DD": { n: "节日名", o: true (休) | false (班) }
+    readonly property var _builtinHolidays: ({
+        // 2025 (国办发明电〔2024〕12号)
+        "2025-01-01": { n: "元旦", o: true },
+        "2025-01-26": { n: "春节", o: false },
+        "2025-01-28": { n: "除夕", o: true },
+        "2025-01-29": { n: "春节", o: true },
+        "2025-01-30": { n: "春节", o: true },
+        "2025-01-31": { n: "春节", o: true },
+        "2025-02-01": { n: "春节", o: true },
+        "2025-02-02": { n: "春节", o: true },
+        "2025-02-03": { n: "春节", o: true },
+        "2025-02-04": { n: "春节", o: true },
+        "2025-02-08": { n: "春节", o: false },
+        "2025-04-04": { n: "清明节", o: true },
+        "2025-04-05": { n: "清明节", o: true },
+        "2025-04-06": { n: "清明节", o: true },
+        "2025-04-27": { n: "劳动节", o: false },
+        "2025-05-01": { n: "劳动节", o: true },
+        "2025-05-02": { n: "劳动节", o: true },
+        "2025-05-03": { n: "劳动节", o: true },
+        "2025-05-04": { n: "劳动节", o: true },
+        "2025-05-05": { n: "劳动节", o: true },
+        "2025-05-31": { n: "端午节", o: true },
+        "2025-06-01": { n: "端午节", o: true },
+        "2025-06-02": { n: "端午节", o: true },
+        "2025-09-28": { n: "国庆节", o: false },
+        "2025-10-01": { n: "国庆节", o: true },
+        "2025-10-02": { n: "国庆节", o: true },
+        "2025-10-03": { n: "国庆节", o: true },
+        "2025-10-04": { n: "国庆节", o: true },
+        "2025-10-05": { n: "国庆节", o: true },
+        "2025-10-06": { n: "中秋节", o: true },
+        "2025-10-07": { n: "国庆节", o: true },
+        "2025-10-08": { n: "国庆节", o: true },
+        "2025-10-11": { n: "国庆节", o: false },
+
+        // 2026 (国办发明电〔2025〕7号)
+        "2026-01-01": { n: "元旦", o: true },
+        "2026-01-02": { n: "元旦", o: true },
+        "2026-01-03": { n: "元旦", o: true },
+        "2026-01-04": { n: "元旦", o: false },
+        "2026-02-14": { n: "春节", o: false },
+        "2026-02-15": { n: "春节", o: true },
+        "2026-02-16": { n: "除夕", o: true },
+        "2026-02-17": { n: "春节", o: true },
+        "2026-02-18": { n: "春节", o: true },
+        "2026-02-19": { n: "春节", o: true },
+        "2026-02-20": { n: "春节", o: true },
+        "2026-02-21": { n: "春节", o: true },
+        "2026-02-22": { n: "春节", o: true },
+        "2026-02-23": { n: "春节", o: true },
+        "2026-02-28": { n: "春节", o: false },
+        "2026-04-04": { n: "清明节", o: true },
+        "2026-04-05": { n: "清明节", o: true },
+        "2026-04-06": { n: "清明节", o: true },
+        "2026-05-01": { n: "劳动节", o: true },
+        "2026-05-02": { n: "劳动节", o: true },
+        "2026-05-03": { n: "劳动节", o: true },
+        "2026-05-04": { n: "劳动节", o: true },
+        "2026-05-05": { n: "劳动节", o: true },
+        "2026-05-09": { n: "劳动节", o: false },
+        "2026-06-19": { n: "端午节", o: true },
+        "2026-06-20": { n: "端午节", o: true },
+        "2026-06-21": { n: "端午节", o: true },
+        "2026-09-20": { n: "国庆节", o: false },
+        "2026-09-25": { n: "中秋节", o: true },
+        "2026-09-26": { n: "中秋节", o: true },
+        "2026-09-27": { n: "中秋节", o: true },
+        "2026-10-01": { n: "国庆节", o: true },
+        "2026-10-02": { n: "国庆节", o: true },
+        "2026-10-03": { n: "国庆节", o: true },
+        "2026-10-04": { n: "国庆节", o: true },
+        "2026-10-05": { n: "国庆节", o: true },
+        "2026-10-06": { n: "国庆节", o: true },
+        "2026-10-07": { n: "国庆节", o: true },
+        "2026-10-10": { n: "国庆节", o: false },
+
+        // 2027 (国务院办公厅 2027 年部分节假日安排)
+        "2027-01-01": { n: "元旦", o: true },
+        "2027-01-02": { n: "元旦", o: true },
+        "2027-01-03": { n: "元旦", o: true },
+        "2027-01-31": { n: "春节", o: false },
+        "2027-02-05": { n: "除夕", o: true },
+        "2027-02-06": { n: "春节", o: true },
+        "2027-02-07": { n: "春节", o: true },
+        "2027-02-08": { n: "春节", o: true },
+        "2027-02-09": { n: "春节", o: true },
+        "2027-02-10": { n: "春节", o: true },
+        "2027-02-11": { n: "春节", o: true },
+        "2027-02-12": { n: "春节", o: true },
+        "2027-02-13": { n: "春节", o: true },
+        "2027-02-14": { n: "春节", o: false },
+        "2027-04-03": { n: "清明节", o: true },
+        "2027-04-04": { n: "清明节", o: true },
+        "2027-04-05": { n: "清明节", o: true },
+        "2027-05-01": { n: "劳动节", o: true },
+        "2027-05-02": { n: "劳动节", o: true },
+        "2027-05-03": { n: "劳动节", o: true },
+        "2027-05-04": { n: "劳动节", o: true },
+        "2027-05-05": { n: "劳动节", o: true },
+        "2027-05-08": { n: "劳动节", o: false },
+        "2027-06-09": { n: "端午节", o: true },
+        "2027-09-15": { n: "中秋节", o: true },
+        "2027-09-26": { n: "国庆节", o: false },
+        "2027-10-01": { n: "国庆节", o: true },
+        "2027-10-02": { n: "国庆节", o: true },
+        "2027-10-03": { n: "国庆节", o: true },
+        "2027-10-04": { n: "国庆节", o: true },
+        "2027-10-05": { n: "国庆节", o: true },
+        "2027-10-06": { n: "国庆节", o: true },
+        "2027-10-07": { n: "国庆节", o: true },
+        "2027-10-09": { n: "国庆节", o: false }
+    })
+
+    readonly property var _builtinHolidayYears: ({ "2025": true, "2026": true, "2027": true })
+
+    function _dateKey(y, m, d) {
+        const mm = m < 10 ? "0" + m : String(m);
+        const dd = d < 10 ? "0" + d : String(d);
+        return y + "-" + mm + "-" + dd;
+    }
+
+    function holidayForDate(dateObj) {
+        // Touch revision so QML bindings refresh after remote fetch / cache load
+        const _rev = root.holidayDataRevision;
+        if (!dateObj)
+            return null;
+        const key = root._dateKey(dateObj.getFullYear(), dateObj.getMonth() + 1, dateObj.getDate());
+        const remote = root.remoteHolidays ? root.remoteHolidays[key] : null;
+        if (remote)
+            return { name: String(remote.n || ""), isOffDay: remote.o === true };
+        const local = root._builtinHolidays[key];
+        if (local)
+            return { name: String(local.n || ""), isOffDay: local.o === true };
+        return null;
+    }
+
+    readonly property string _holidayFetchPy:
+        "import json, os, sys, urllib.request\n"
+        + "cache_path, year = sys.argv[1], sys.argv[2]\n"
+        + "urls = [\n"
+        + "    f'https://cdn.jsdelivr.net/gh/NateScarlet/holiday-cn@master/{year}.json',\n"
+        + "    f'https://raw.githubusercontent.com/NateScarlet/holiday-cn/master/{year}.json'\n"
+        + "]\n"
+        + "data = None\n"
+        + "for u in urls:\n"
+        + "    try:\n"
+        + "        req = urllib.request.Request(u, headers={'User-Agent': 'FutureShell/1.0'})\n"
+        + "        with urllib.request.urlopen(req, timeout=5.5) as r:\n"
+        + "            data = json.loads(r.read().decode('utf-8', 'replace'))\n"
+        + "            if isinstance(data, dict) and data.get('days'):\n"
+        + "                break\n"
+        + "    except Exception:\n"
+        + "        data = None\n"
+        + "if not data or not data.get('days'):\n"
+        + "    raise SystemExit(1)\n"
+        + "existing = {}\n"
+        + "if os.path.exists(cache_path):\n"
+        + "    try:\n"
+        + "        with open(cache_path, 'r', encoding='utf-8') as f:\n"
+        + "            obj = json.load(f)\n"
+        + "            if isinstance(obj, dict):\n"
+        + "                existing = obj\n"
+        + "    except Exception:\n"
+        + "        existing = {}\n"
+        + "year_map = {}\n"
+        + "for it in data['days']:\n"
+        + "    dt = str(it.get('date') or '')\n"
+        + "    if dt:\n"
+        + "        year_map[dt] = {'n': str(it.get('name') or ''), 'o': bool(it.get('isOffDay'))}\n"
+        + "existing[year] = year_map\n"
+        + "os.makedirs(os.path.dirname(cache_path), exist_ok=True)\n"
+        + "tmp = cache_path + '.tmp'\n"
+        + "with open(tmp, 'w', encoding='utf-8') as f:\n"
+        + "    json.dump(existing, f, ensure_ascii=False)\n"
+        + "os.replace(tmp, cache_path)\n"
+        + "print(json.dumps({'year': year, 'days': year_map}, ensure_ascii=False))\n"
+
+    function _mergeHolidayYearMap(yearMap) {
+        if (!yearMap || typeof yearMap !== "object")
+            return;
+        const next = Object.assign({}, root.remoteHolidays);
+        for (const k in yearMap) {
+            if (Object.prototype.hasOwnProperty.call(yearMap, k))
+                next[k] = yearMap[k];
+        }
+        root.remoteHolidays = next;
+        root.holidayDataRevision += 1;
+    }
+
+    function ensureHolidaysForYear(year) {
+        const y = Number(year);
+        if (!y || y < 2007 || y > 2050)
+            return;
+        const yStr = String(y);
+        if (root._builtinHolidayYears[yStr])
+            return;
+        if (root._holidayFetchingYears[yStr] || root._holidayFailedYears[yStr])
+            return;
+        // Skip if we already have cached entries for this year
+        for (const k in root.remoteHolidays) {
+            if (k.startsWith(yStr + "-"))
+                return;
+        }
+        if (holidayFetchProc.running)
+            return;
+        const nextFetch = Object.assign({}, root._holidayFetchingYears);
+        nextFetch[yStr] = true;
+        root._holidayFetchingYears = nextFetch;
+        holidayFetchProc.targetYear = yStr;
+        holidayFetchProc.command = ["python3", "-c", root._holidayFetchPy, root.holidayCachePath, yStr];
+        holidayFetchProc.running = true;
+    }
+
+    FileView {
+        id: holidayCacheFile
+        path: root.holidayCachePath
+        printErrors: false
+        onLoaded: {
+            try {
+                const raw = JSON.parse(this.text());
+                if (raw && typeof raw === "object") {
+                    const merged = {};
+                    for (const y in raw) {
+                        const ym = raw[y];
+                        if (ym && typeof ym === "object") {
+                            for (const dt in ym)
+                                merged[dt] = ym[dt];
+                        }
+                    }
+                    root.remoteHolidays = merged;
+                    root.holidayDataRevision += 1;
+                }
+            } catch (e) {}
+        }
+    }
+
+    Process {
+        id: holidayFetchProc
+        property string targetYear: ""
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const txt = this.text.trim();
+                if (!txt)
+                    return;
+                try {
+                    const payload = JSON.parse(txt);
+                    if (payload && payload.days)
+                        root._mergeHolidayYearMap(payload.days);
+                } catch (e) {}
+            }
+        }
+        onExited: code => {
+            const yStr = holidayFetchProc.targetYear;
+            const nextFetch = Object.assign({}, root._holidayFetchingYears);
+            delete nextFetch[yStr];
+            root._holidayFetchingYears = nextFetch;
+            if (code !== 0 && yStr) {
+                const nextFail = Object.assign({}, root._holidayFailedYears);
+                nextFail[yStr] = true;
+                root._holidayFailedYears = nextFail;
+            }
+        }
+    }
+
+    function _lunarRaw(y, m, d) {
         let offset = Math.floor((Date.UTC(y, m - 1, d) - Date.UTC(1900, 0, 31)) / 86400000);
         let ly = 1900;
         let temp = 0;
@@ -293,23 +563,83 @@ Singleton {
             offset += temp;
             --lm;
         }
-        const ld = offset + 1;
+        return { ly: ly, lm: lm, ld: offset + 1, isLeap: isLeap };
+    }
+
+    function lunarForDate(dateObj) {
+        const y = dateObj.getFullYear();
+        const m = dateObj.getMonth() + 1;
+        const d = dateObj.getDate();
+        if (y < 1901 || y > 2099) {
+            return {
+                monthText: m + "月",
+                dayText: String(d),
+                fullText: m + "月" + d + "日",
+                yearGanZhi: "",
+                badgeText: String(d),
+                isHighlight: false,
+                holidayName: "",
+                isHolidayOff: false,
+                isMakeupWork: false,
+                holidayTag: ""
+            };
+        }
+
+        const cur = root._lunarRaw(y, m, d);
+        const ly = cur.ly;
+        const lm = cur.lm;
+        const ld = cur.ld;
+        const isLeap = cur.isLeap;
+
         const mName = (isLeap ? "闰" : "") + (root._lunarMonths[lm - 1] || String(lm)) + "月";
         const dName = root._lunarDays[ld - 1] || String(ld);
         const gz = root._gan[(ly - 4) % 10] + root._zhi[(ly - 4) % 12] + root._zodiac[(ly - 4) % 12] + "年";
 
+        // Detect 除夕 accurately (handles both 腊月廿九 & 腊月三十)
+        let isChuXi = false;
+        if (lm === 12 && !isLeap && ld >= 29) {
+            const nxt = new Date(y, m - 1, d + 1);
+            const nRaw = root._lunarRaw(nxt.getFullYear(), nxt.getMonth() + 1, nxt.getDate());
+            isChuXi = (nRaw.lm === 1 && nRaw.ld === 1 && !nRaw.isLeap);
+        }
+
         let fest = "";
-        if (lm === 1 && ld === 1 && !isLeap) fest = "春节";
+        if (isChuXi) fest = "除夕";
+        else if (lm === 1 && ld === 1 && !isLeap) fest = "春节";
         else if (lm === 1 && ld === 15 && !isLeap) fest = "元宵";
         else if (lm === 5 && ld === 5 && !isLeap) fest = "端午";
+        else if (lm === 7 && ld === 7 && !isLeap) fest = "七夕";
         else if (lm === 8 && ld === 15 && !isLeap) fest = "中秋";
         else if (lm === 9 && ld === 9 && !isLeap) fest = "重阳";
+        else if (lm === 12 && ld === 8 && !isLeap) fest = "腊八";
         else if (m === 1 && d === 1) fest = "元旦";
+        else if (m === 3 && d === 8) fest = "妇女节";
         else if (m === 5 && d === 1) fest = "劳动节";
+        else if (m === 5 && d === 4) fest = "青年节";
+        else if (m === 6 && d === 1) fest = "儿童节";
+        else if (m === 7 && d === 1) fest = "建党节";
+        else if (m === 8 && d === 1) fest = "建军节";
+        else if (m === 9 && d === 10) fest = "教师节";
         else if (m === 10 && d === 1) fest = "国庆";
 
         const term = root._solarTermOn(y, m, d);
+        const holiday = root.holidayForDate(dateObj);
+        const holidayName = holiday ? holiday.name : "";
+        const isHolidayOff = holiday ? holiday.isOffDay === true : false;
+        const isMakeupWork = holiday ? holiday.isOffDay === false : false;
+        const holidayTag = holiday ? (isHolidayOff ? "休" : "班") : "";
+
         const badge = fest !== "" ? fest : (term !== "" ? term : (ld === 1 ? mName : dName));
+        let full = mName + dName;
+        if (fest !== "")
+            full += " · " + fest;
+        else if (term !== "")
+            full += " · " + term;
+        if (isHolidayOff && holidayName !== "" && holidayName.indexOf(fest) < 0 && fest !== "除夕")
+            full += " · " + holidayName + "假期";
+        else if (isMakeupWork)
+            full += " · 调休补班";
+
         return {
             lunarYear: ly,
             lunarMonth: lm,
@@ -320,8 +650,12 @@ Singleton {
             term: term,
             festival: fest,
             badgeText: badge,
-            isHighlight: fest !== "" || term !== "",
-            fullText: mName + dName + (term ? (" · " + term) : (fest ? (" · " + fest) : ""))
+            isHighlight: fest !== "" || term !== "" || isHolidayOff,
+            holidayName: holidayName,
+            isHolidayOff: isHolidayOff,
+            isMakeupWork: isMakeupWork,
+            holidayTag: holidayTag,
+            fullText: full
         };
     }
 
@@ -530,16 +864,31 @@ Singleton {
         printErrors: false
         onLoaded: {
             try {
-                root.applyWeatherPayload(JSON.parse(this.text()));
+                const cached = JSON.parse(this.text());
+                if (Config.ready && Config.weatherCity && Config.weatherCity.auto === false) {
+                    const wantName = String(Config.weatherCity.name || "");
+                    if (cached && (cached.auto !== false || (wantName && String(cached.city || "") !== wantName))) {
+                        root.cityName = wantName || "本地";
+                        root.adminName = String(Config.weatherCity.admin || "");
+                        root.isAutoLocation = false;
+                        return;
+                    }
+                }
+                root.applyWeatherPayload(cached);
             } catch (e) {}
         }
     }
+
+    property int _weatherReqSeq: 0
+    property int _activeWeatherReq: 0
 
     Process {
         id: weatherProc
         stdout: StdioCollector {
             id: weatherOut
             onStreamFinished: {
+                if (weatherProc.reqId !== root._activeWeatherReq)
+                    return;
                 const raw = this.text.trim();
                 if (!raw)
                     return;
@@ -548,7 +897,10 @@ Singleton {
                 } catch (e) {}
             }
         }
+        property int reqId: 0
         onExited: code => {
+            if (weatherProc.reqId !== root._activeWeatherReq)
+                return;
             root.weatherLoading = false;
             if (code !== 0 && !root.weatherReady)
                 root.weatherError = "网络暂不可用";
@@ -570,12 +922,44 @@ Singleton {
         onExited: root.citySearching = false
     }
 
-    function refreshWeather() {
-        if (weatherProc.running)
+    function _cityMismatchWithLoaded() {
+        if (!Config.ready || !root.weatherReady)
+            return true;
+        const cfg = Config.weatherCity;
+        if (!cfg || typeof cfg !== "object")
+            return false;
+        if (cfg.auto === false) {
+            if (root.isAutoLocation)
+                return true;
+            if (cfg.name && String(cfg.name) !== root.cityName)
+                return true;
+        } else if (!root.isAutoLocation) {
+            return true;
+        }
+        return false;
+    }
+
+    function refreshWeather(force, overrideCity) {
+        if (!force && !Config.ready)
             return;
+        if (weatherProc.running) {
+            if (!force)
+                return;
+            weatherProc.running = false;
+        }
+        const cityCfg = overrideCity || Config.weatherCity || ({ auto: true });
+        if (cityCfg.auto === false && cityCfg.name) {
+            root.cityName = String(cityCfg.name);
+            root.adminName = String(cityCfg.admin || "");
+            root.isAutoLocation = false;
+        }
+        root._weatherReqSeq += 1;
+        const seq = root._weatherReqSeq;
+        root._activeWeatherReq = seq;
+        weatherProc.reqId = seq;
         weatherLoading = true;
         weatherError = "";
-        weatherProc.command = ["python3", "-c", root._weatherPy, root.weatherCachePath, JSON.stringify(Config.weatherCity || ({ auto: true }))];
+        weatherProc.command = ["python3", "-c", root._weatherPy, root.weatherCachePath, JSON.stringify(cityCfg)];
         weatherProc.running = true;
     }
 
@@ -595,49 +979,65 @@ Singleton {
     function selectCity(item) {
         if (!item)
             return;
-        Config.setWeatherCity({
-            name: item.name,
-            admin: item.admin || "",
-            lat: item.lat,
-            lon: item.lon,
+        const chosen = {
+            name: String(item.name || ""),
+            admin: String(item.admin || ""),
+            lat: Number(item.lat) || 0,
+            lon: Number(item.lon) || 0,
             auto: false
-        });
+        };
+        Config.setWeatherCity(chosen);
         cityResults = [];
-        weatherProc.running = false;
-        refreshWeather();
+        root.cityName = chosen.name;
+        root.adminName = chosen.admin;
+        root.isAutoLocation = false;
+        root.refreshWeather(true, chosen);
     }
 
     function useAutoLocation() {
-        Config.setWeatherCity({ name: "", admin: "", lat: 0, lon: 0, auto: true });
+        const autoCfg = { name: "", admin: "", lat: 0, lon: 0, auto: true };
+        Config.setWeatherCity(autoCfg);
         cityResults = [];
-        weatherProc.running = false;
-        refreshWeather();
+        root.cityName = "定位中...";
+        root.adminName = "";
+        root.isAutoLocation = true;
+        root.refreshWeather(true, autoCfg);
     }
 
     // Periodic 20-minute background weather refresh when Weather widget is enabled
     Timer {
         interval: 20 * 60 * 1000
-        running: Config.widgetOn("Weather")
+        running: Config.ready && Config.widgetOn("Weather")
         repeat: true
-        onTriggered: root.refreshWeather()
+        onTriggered: root.refreshWeather(false)
     }
 
     Timer {
         id: startupWeatherTimer
         interval: 600
-        running: true
+        running: Config.ready
         repeat: false
         onTriggered: {
-            if (Config.widgetOn("Weather"))
-                root.refreshWeather();
+            if (Config.widgetOn("Weather") && root._cityMismatchWithLoaded())
+                root.refreshWeather(true);
+            else if (Config.widgetOn("Weather"))
+                root.refreshWeather(false);
         }
     }
 
     Connections {
         target: Config
+        function onReadyChanged() {
+            if (Config.ready && Config.widgetOn("Weather")) {
+                if (root._cityMismatchWithLoaded())
+                    root.refreshWeather(true);
+                else if (!root.weatherLoading)
+                    root.refreshWeather(false);
+            }
+        }
         function onWidgetsChanged() {
-            if (Config.widgetOn("Weather") && !root.weatherReady && !root.weatherLoading)
-                root.refreshWeather();
+            if (Config.ready && Config.widgetOn("Weather") && (!root.weatherReady || root._cityMismatchWithLoaded()) && !root.weatherLoading)
+                root.refreshWeather(false);
         }
     }
 }

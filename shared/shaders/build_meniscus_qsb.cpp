@@ -182,8 +182,9 @@ vec4 shadeMeniscus(vec2 uv, vec4 texSample) {
     float capFrontGuard = mix(smoothstep(-3.4, -1.6, front), 1.0, smoothstep(-9.0, -3.0, flatMargin));
     float frontSide = smoothstep(-barHalfThick - 2.0, -barHalfThick + 3.0, front) * capFrontGuard;
     float protrude = max(0.0, dBar - d);
-    float engage = smoothstep(0.02, 0.45, protrude);
-    float overlapDepth = mix(0.35, (isGlass > 0.5) ? -0.20 : -1.75, engage);
+    float engage = smoothstep(0.02, 0.40, protrude);
+    // Cover parent bar's 1px rim border + inner sheen seamlessly under the liquid neck root (-3.2px in tonal, -2.0px in glass)
+    float overlapDepth = mix(0.45, (isGlass > 0.5) ? -2.00 : -3.25, engage);
     float barMask = smoothstep(overlapDepth - aa, overlapDepth + aa, dBar) * frontSide;
 
     // Continuous analytical elevation shadow cast ONLY by popup card + protruding neck (never parent bar!)
@@ -203,11 +204,15 @@ vec4 shadeMeniscus(vec2 uv, vec4 texSample) {
         }
     }
 
-    // Liquid Surface Fill
+    // Liquid Surface Fill (blends smoothly from barFillColor packed in uSocketRect.yzw inside parent bar rim to uFillColor in neck/card)
     float fillCov = (1.0 - smoothstep(-aa, aa, dPx)) * barMask;
     if (fillCov > 0.0005) {
-        float fa = ubuf.uFillColor.a * fillCov;
-        vec4 fillP = vec4(ubuf.uFillColor.rgb * fa, fa);
+        float barBlend = 1.0 - smoothstep(-2.4, 2.2, dBar);
+        vec3 baseRgb = mix(ubuf.uFillColor.rgb, ubuf.uSocketRect.yzw, barBlend);
+        float sealOpaque = (1.0 - smoothstep(-0.3, 1.4, dBar)) * engage;
+        float baseAlpha = mix(ubuf.uFillColor.a, max(ubuf.uFillColor.a, 0.96), sealOpaque);
+        float fa = baseAlpha * fillCov;
+        vec4 fillP = vec4(baseRgb * fa, fa);
         outPremul = fillP + outPremul * (1.0 - fillP.a);
 
         // Crisp live UI content composited strictly inside liquid interior
@@ -232,7 +237,7 @@ vec4 shadeMeniscus(vec2 uv, vec4 texSample) {
     // Continuous 1.15px anti-aliased rim border along dPx == 0, tapering seamlessly onto parent bar's rim & circular caps
     float halfW = 0.58;
     float rimCov = (1.0 - smoothstep(halfW - aa, halfW + aa, abs(dPx + 0.45)))
-                 * smoothstep(-0.1, 1.35, dBar)
+                 * smoothstep(-0.55, 0.85, dBar)
                  * frontSide;
     if (rimCov > 0.001 && ubuf.uBorderColor.a > 0.002) {
         float ra = ubuf.uBorderColor.a * rimCov;

@@ -6,18 +6,27 @@ PopoverPlate {
     property var dockView: null
     property bool opened: false
 
-    width: 356
-    height: 396
+    width: 364
+    height: 422
     radius: 22
+
+    readonly property color holidayRed: Theme.glassLight ? "#DC2626" : "#FF6B6B"
+    readonly property color holidayRedSoft: Theme.glassLight ? Qt.rgba(0.86, 0.15, 0.15, 0.11) : Qt.rgba(1.0, 0.42, 0.42, 0.18)
+    readonly property color workdaySlate: Theme.glassLight ? "#475569" : "#CBD5E1"
+    readonly property color workdaySlateSoft: Theme.glassLight ? Qt.rgba(0.28, 0.33, 0.41, 0.12) : Qt.rgba(0.80, 0.84, 0.88, 0.16)
 
     property int viewYear: WidgetService.now.getFullYear()
     property int viewMonth: WidgetService.now.getMonth()
     property var selectedDate: WidgetService.now
 
     onOpenedChanged: {
-        if (opened)
+        if (opened) {
             jumpToday();
+            WidgetService.ensureHolidaysForYear(viewYear);
+        }
     }
+
+    onViewYearChanged: WidgetService.ensureHolidaysForYear(viewYear)
 
     function sameDay(a, b) {
         return !!a && !!b
@@ -217,20 +226,52 @@ PopoverPlate {
                     id: dayCell
                     required property var modelData
                     readonly property bool isSel: root.sameDay(modelData.date, root.selectedDate)
+                    readonly property bool isOff: modelData.lunar.isHolidayOff === true
+                    readonly property bool isWork: modelData.lunar.isMakeupWork === true
+                    readonly property bool showWeekendTint: modelData.isWeekend && !isWork
                     width: (parent.width - 18) / 7
-                    height: 37
+                    height: 41
                     radius: 10
-                    opacity: modelData.inMonth ? 1.0 : 0.42
+                    opacity: modelData.inMonth ? 1.0 : 0.40
                     color: modelData.isToday
                         ? Theme.accent
                         : (isSel
-                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.16 : 0.26)
-                            : (dayHover.hovered ? Theme.cardHover : "transparent"))
+                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.15 : 0.25)
+                            : (isOff && modelData.inMonth
+                                ? root.holidayRedSoft
+                                : (dayHover.hovered ? Theme.cardHover : "transparent")))
                     border.width: (!modelData.isToday && isSel) ? 1.2 : 0
                     border.color: Theme.accent
 
+                    // Corner 休 / 班 badge (mainland China statutory holiday / adjusted workday)
+                    Rectangle {
+                        visible: dayCell.modelData.lunar.holidayTag !== ""
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+                        anchors.topMargin: 2.5
+                        anchors.rightMargin: 2.5
+                        width: 12
+                        height: 12
+                        radius: 3.5
+                        color: dayCell.modelData.isToday
+                            ? Qt.rgba(1, 1, 1, 0.28)
+                            : (dayCell.isOff ? root.holidayRed : root.workdaySlateSoft)
+
+                        Text {
+                            anchors.centerIn: parent
+                            text: dayCell.modelData.lunar.holidayTag
+                            font.family: Theme.uiFont
+                            font.pixelSize: 8
+                            font.weight: Font.Bold
+                            color: dayCell.modelData.isToday
+                                ? "#ffffff"
+                                : (dayCell.isOff ? "#ffffff" : root.workdaySlate)
+                        }
+                    }
+
                     Column {
                         anchors.centerIn: parent
+                        anchors.verticalCenterOffset: 1
                         spacing: 0
 
                         Text {
@@ -238,10 +279,12 @@ PopoverPlate {
                             text: String(dayCell.modelData.day)
                             font.family: WidgetService.monoFont
                             font.pixelSize: 13
-                            font.weight: (dayCell.modelData.isToday || dayCell.isSel) ? Font.Bold : Font.DemiBold
+                            font.weight: (dayCell.modelData.isToday || dayCell.isSel || dayCell.isOff) ? Font.Bold : Font.DemiBold
                             color: dayCell.modelData.isToday
                                 ? "#ffffff"
-                                : (dayCell.modelData.isWeekend ? Theme.accent : Theme.text)
+                                : (dayCell.isOff
+                                    ? root.holidayRed
+                                    : (dayCell.showWeekendTint ? Theme.accent : Theme.text))
                         }
 
                         Text {
@@ -252,7 +295,9 @@ PopoverPlate {
                             font.weight: dayCell.modelData.lunar.isHighlight ? Font.DemiBold : Font.Normal
                             color: dayCell.modelData.isToday
                                 ? Qt.rgba(1, 1, 1, 0.92)
-                                : (dayCell.modelData.lunar.isHighlight ? Theme.accent : Theme.textMuted)
+                                : (dayCell.isOff
+                                    ? root.holidayRed
+                                    : (dayCell.modelData.lunar.isHighlight ? Theme.accent : Theme.textMuted))
                         }
                     }
 
@@ -272,10 +317,10 @@ PopoverPlate {
             }
         }
 
-        // Selected Date Lunar & Solar Term Footer Card
+        // Selected Date Lunar & Holiday Footer Card
         Rectangle {
             width: parent.width
-            height: 46
+            height: 48
             radius: 13
             color: Theme.cardBg
             border.width: 1
@@ -289,7 +334,7 @@ PopoverPlate {
                 Row {
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
-                    spacing: 7
+                    spacing: 6
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
@@ -304,9 +349,9 @@ PopoverPlate {
                     Rectangle {
                         anchors.verticalCenter: parent.verticalCenter
                         height: 18
-                        width: relTxt.implicitWidth + 12
+                        width: relTxt.implicitWidth + 10
                         radius: 6
-                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.15)
+                        color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.14)
 
                         Text {
                             id: relTxt
@@ -318,6 +363,25 @@ PopoverPlate {
                             color: Theme.accent
                         }
                     }
+
+                    Rectangle {
+                        visible: root.selectedLunar.holidayTag !== ""
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 18
+                        width: holBadgeTxt.implicitWidth + 10
+                        radius: 6
+                        color: root.selectedLunar.isHolidayOff ? root.holidayRedSoft : root.workdaySlateSoft
+
+                        Text {
+                            id: holBadgeTxt
+                            anchors.centerIn: parent
+                            text: root.selectedLunar.isHolidayOff ? "休" : "班"
+                            font.family: Theme.uiFont
+                            font.pixelSize: 10
+                            font.weight: Font.Bold
+                            color: root.selectedLunar.isHolidayOff ? root.holidayRed : root.workdaySlate
+                        }
+                    }
                 }
 
                 Text {
@@ -325,9 +389,12 @@ PopoverPlate {
                     anchors.verticalCenter: parent.verticalCenter
                     text: root.selectedLunar.fullText
                     font.family: Theme.uiFont
-                    font.pixelSize: 12
+                    font.pixelSize: 11
                     font.weight: root.selectedLunar.isHighlight ? Font.DemiBold : Font.Medium
-                    color: root.selectedLunar.isHighlight ? Theme.accent : Theme.textMuted
+                    color: root.selectedLunar.isHolidayOff
+                        ? root.holidayRed
+                        : (root.selectedLunar.isHighlight ? Theme.accent : Theme.textMuted)
+                    elide: Text.ElideLeft
                 }
             }
         }

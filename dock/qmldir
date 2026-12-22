@@ -35,7 +35,14 @@ singleton TrashBin 1.0 TrashBin.qml
 WidgetHost 1.0 WidgetHost.qml
 singleton Widgets 1.0 Widgets.qml
 singleton WidgetService 1.0 WidgetService.qml
+singleton StocksService 1.0 StocksService.qml
+singleton NotesService 1.0 NotesService.qml
+singleton TranslateService 1.0 TranslateService.qml
+TranslateCursorPill 1.0 TranslateCursorPill.qml
 ClockPopup 1.0 ClockPopup.qml
 WeatherPopup 1.0 WeatherPopup.qml
 CalendarPopup 1.0 CalendarPopup.qml
+StocksPopup 1.0 StocksPopup.qml
+NotesPopup 1.0 NotesPopup.qml
+TranslatePopup 1.0 TranslatePopup.qml
 WindowPreview 1.0 WindowPreview.qml

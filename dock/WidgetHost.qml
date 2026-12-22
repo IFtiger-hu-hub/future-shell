@@ -28,10 +28,15 @@ Item {
     readonly property int iconUnit: dockView ? dockView.iconSize : Config.iconSize
     readonly property int gapUnit: Config.iconSpacing
     readonly property int defaultSpan: Widgets.defaultSpanFor(widgetId)
-    readonly property int spanUnits: {
+    // `autoSpanUnits` comes from Dock's width-budget auto-degradation (>0 overrides configured span).
+    property int autoSpanUnits: 0
+    readonly property int configuredSpanUnits: {
         Config.widgetSpans;
         return Config.widgetSpanFor(widgetId, defaultSpan);
     }
+    readonly property int spanUnits: (autoSpanUnits >= 1 && autoSpanUnits <= 3)
+        ? Math.min(configuredSpanUnits, autoSpanUnits)
+        : configuredSpanUnits
 
     // Exact N-icon + (N-1)-gap card span (default 2x1 => 2*S + G!)
     readonly property real cardAlong: spanUnits * iconUnit + (spanUnits - 1) * gapUnit
@@ -41,10 +46,10 @@ Item {
     readonly property real slotRest: cardAlong + gapUnit
     readonly property real restWidth: slotRest * presence
 
-    // Used by Dock.captureAnchor(item) so the C2 liquid meniscus bridge scales proportionally with widget span!
-    readonly property real baseIconSize: Math.round(iconUnit * (spanUnits >= 3 ? 1.46 : (spanUnits === 2 ? 1.30 : 1.0)))
+    // Used by Dock.captureAnchor(item) so the C2 liquid meniscus bridge matches the widget tile's actual along-dock width!
+    readonly property real baseIconSize: Math.round(cardAlong)
     readonly property point iconEdgePoint: Qt.point(width * 0.5, height * 0.5)
-    readonly property string tipText: Widgets.titleFor(widgetId)
+    readonly property string tipText: ""
 
     readonly property bool popupOpenHere: !!(dockView && dockView.widgetOpen && dockView.activeWidgetId === widgetId)
     readonly property bool hot: tileHover.hovered
@@ -118,20 +123,82 @@ Item {
         anchors.centerIn: parent
         width: root.cardW
         height: root.cardH
-        radius: Math.max(8, root.iconUnit * 0.24)
+        radius: Math.max(10, Math.round(root.iconUnit * 0.28))
         clip: true
-        scale: root.pressed ? 0.965 : ((root.hot || root.popupOpenHere) ? 1.032 : 1.0)
-        Behavior on scale { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+        scale: root.pressed ? 0.96 : ((root.hot || root.popupOpenHere) ? 1.028 : 1.0)
+        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
+        readonly property color restFill: {
+            if (Config.theme === "md3")
+                return Theme.md3Glass
+                    ? Qt.rgba(Theme.m3surfaceHigh.r, Theme.m3surfaceHigh.g, Theme.m3surfaceHigh.b, Theme.md3Light ? 0.62 : 0.68)
+                    : Theme.m3surfaceHigh;
+            if (Config.theme === "white")
+                return "#f3f4f6";
+            if (Config.theme === "black")
+                return "#1a1a1e";
+            if (Config.theme === "accent")
+                return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.14 : 0.22);
+            return Theme.glassLight ? Qt.rgba(1, 1, 1, 0.44) : Qt.rgba(1, 1, 1, 0.085);
+        }
+        readonly property color hoverFill: {
+            if (Config.theme === "md3")
+                return Qt.rgba(Theme.m3secondaryContainer.r, Theme.m3secondaryContainer.g, Theme.m3secondaryContainer.b, Theme.md3Glass ? 0.72 : 0.92);
+            if (Config.theme === "white")
+                return "#eaecf0";
+            if (Config.theme === "black")
+                return "#242429";
+            if (Config.theme === "accent")
+                return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.22 : 0.30);
+            return Theme.glassLight ? Qt.rgba(1, 1, 1, 0.62) : Qt.rgba(1, 1, 1, 0.13);
+        }
+        readonly property color restBorder: {
+            if (Config.theme === "md3")
+                return Qt.rgba(Theme.m3outlineVariant.r, Theme.m3outlineVariant.g, Theme.m3outlineVariant.b, Theme.md3Glass ? 0.48 : 0.80);
+            if (Config.theme === "white")
+                return Qt.rgba(0, 0, 0, 0.075);
+            if (Config.theme === "black")
+                return Qt.rgba(1, 1, 1, 0.10);
+            if (Config.theme === "accent")
+                return Qt.rgba(1, 1, 1, Theme.glassLight ? 0.38 : 0.16);
+            return Theme.glassLight ? Qt.rgba(1, 1, 1, 0.68) : Qt.rgba(1, 1, 1, 0.14);
+        }
 
         color: root.popupOpenHere
-            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.16 : 0.24)
-            : (root.hot ? Theme.cardHover : Theme.groupTile)
-        border.width: root.popupOpenHere ? 1.3 : 1
+            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.15 : 0.24)
+            : (root.hot ? hoverFill : restFill)
+        border.width: 1
         border.color: root.popupOpenHere
-            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.55)
-            : (root.hot ? Theme.cardHoverBorder : Theme.groupTileBorder)
+            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.48 : 0.58)
+            : (root.hot ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.28 : 0.34) : restBorder)
         Behavior on color { ColorAnimation { duration: 140 } }
         Behavior on border.color { ColorAnimation { duration: 140 } }
+
+        // Subtle glass specular top sheen so widgets blend naturally with the dock plate
+        Rectangle {
+            visible: !Theme.solidTheme
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            height: Math.round(parent.height * 0.48)
+            gradient: Gradient {
+                GradientStop { position: 0.0; color: Theme.glassLight ? Qt.rgba(1, 1, 1, 0.38) : Qt.rgba(1, 1, 1, 0.09) }
+                GradientStop { position: 1.0; color: "transparent" }
+            }
+        }
+
+        // Delicate inner top highlight hairline
+        Rectangle {
+            visible: !Theme.solidTheme
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: Math.round(tileCard.radius * 0.65)
+            anchors.rightMargin: Math.round(tileCard.radius * 0.65)
+            anchors.topMargin: 1
+            height: 1
+            color: Theme.glassLight ? Qt.rgba(1, 1, 1, 0.65) : Qt.rgba(1, 1, 1, 0.15)
+        }
 
         Loader {
             id: loader
@@ -164,9 +231,8 @@ Item {
                 return;
             if (hovered) {
                 root.dockView.overIcons = true;
-                root.dockView.tipIcon = root;
-            } else if (root.dockView.tipIcon === root) {
-                root.dockView.tipIcon = null;
+                if (root.dockView.tipIcon)
+                    root.dockView.tipIcon = null;
             }
         }
     }

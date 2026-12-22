@@ -193,14 +193,15 @@ function stepSpring(st, isOpen, totalDt, sc, feel) {
 }
 
 // Icon-width-grounded liquid bridge dimensions:
-//   - Waist diameter (2 * rNeck) = ~60% of source icon width (W)
-//   - Root cove footprint on parent bar = ~100% of source icon width (W)
+//   - Waist diameter (2 * rNeck) matches the source icon / widget tile width (W)
+//   - Smooth C2 U-cove fillets (kBar, kBody) flare cleanly into the bar and popup wall
 function evalBridgeForIcon(st, iconSpan, maxWallHalf, sc, isOpen) {
-    const w = Math.max(20.0 * sc, Math.min(88.0 * sc, iconSpan > 0 ? iconSpan : (40.0 * sc)));
-    const budSize = Math.max(20.0 * sc, w * 0.76);
-    const restNeckR = Math.max(6.5 * sc, Math.min(w * 0.30, maxWallHalf * 0.38));
-    const restKBody = Math.max(12.0 * sc, Math.min(w * 0.64, maxWallHalf * 0.76));
-    const restKBar  = Math.max(10.5 * sc, Math.min(w * 0.52, restKBody * 0.82));
+    const wallCap = Math.max(88.0 * sc, maxWallHalf * 1.72);
+    const w = Math.max(20.0 * sc, Math.min(wallCap, iconSpan > 0 ? iconSpan : (40.0 * sc)));
+    const budSize = Math.max(20.0 * sc, Math.min(maxWallHalf * 1.45, w * 0.88));
+    const restNeckR = Math.max(6.5 * sc, Math.min(w * 0.50, maxWallHalf * 0.68));
+    const restKBody = Math.max(12.0 * sc, Math.min(Math.max(w * 0.42, 18.0 * sc), Math.max(12.0 * sc, maxWallHalf - restNeckR * 0.65)));
+    const restKBar  = Math.max(10.5 * sc, Math.min(restKBody * 0.85, w * 0.40));
 
     const e = Math.max(0.0, st.e);
     const uClamped = Math.max(0.0, Math.min(1.0, st.u));

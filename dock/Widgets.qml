@@ -5,14 +5,18 @@ import Quickshell.Io
 import QtQuick
 
 // widgets/*.qml are modular dock cells (default 2x1: 2 * iconSize + 1 * iconSpacing).
-// A file is discovered when it starts with `// widget: 名称` (and optional `// span: 2`, `// desc: ...`).
+// A file is discovered when it starts with `// widget: 名称` (and optional `// span: 2`,
+// `// minSpan: 1`, `// priority: 50`, `// popup: FooPopup.qml`, `// desc: ...`).
 Singleton {
     id: root
 
     property var available: [
-        { id: "Clock",    title: "时间", defaultSpan: 2, desc: "实时时钟 · 世界时间 · 倒计时与秒表" },
-        { id: "Weather",  title: "天气", defaultSpan: 2, desc: "实时天气 · 逐时与 7 日预报 · 城市搜索" },
-        { id: "Calendar", title: "日历", defaultSpan: 2, desc: "公历与农历节气 · 交互式月历面板" }
+        { id: "Clock",     title: "时间",   defaultSpan: 2, minSpan: 1, priority: 90, popup: "ClockPopup.qml",     desc: "实时时钟 · 世界时间 · 倒计时与秒表" },
+        { id: "Weather",   title: "天气",   defaultSpan: 2, minSpan: 1, priority: 60, popup: "WeatherPopup.qml",   desc: "实时天气 · 逐时与 7 日预报 · 城市搜索" },
+        { id: "Calendar",  title: "日历",   defaultSpan: 2, minSpan: 1, priority: 50, popup: "CalendarPopup.qml",  desc: "公历与农历节气 · 交互式月历面板" },
+        { id: "Stocks",    title: "盯盘",   defaultSpan: 2, minSpan: 1, priority: 45, popup: "StocksPopup.qml",    desc: "A股/港股/美股混合自选 · 低调模式 · 腾讯/新浪双源回退" },
+        { id: "Notes",     title: "随手记", defaultSpan: 2, minSpan: 1, priority: 70, popup: "NotesPopup.qml",     desc: "便签与待办合一 · 置顶到胶囊 · SQLite 本地保存" },
+        { id: "Translate", title: "翻译",   defaultSpan: 1, minSpan: 1, priority: 40, popup: "TranslatePopup.qml", desc: "划词取词监听（不污染剪贴板）· 点击才发请求翻译" }
     ]
 
     readonly property string dir: {
@@ -70,6 +74,18 @@ Singleton {
         return (m && m.defaultSpan >= 1 && m.defaultSpan <= 3) ? m.defaultSpan : 2;
     }
 
+    function minSpanFor(id) {
+        const m = metaFor(id);
+        const def = defaultSpanFor(id);
+        const raw = (m && m.minSpan >= 1 && m.minSpan <= 3) ? m.minSpan : 1;
+        return Math.min(def, raw);
+    }
+
+    function priorityFor(id) {
+        const m = metaFor(id);
+        return (m && typeof m.priority === "number" && isFinite(m.priority)) ? m.priority : 50;
+    }
+
     function sourceFor(id) {
         return Qt.resolvedUrl("widgets/" + id + ".qml");
     }
@@ -79,8 +95,57 @@ Singleton {
         return m ? m.title : id;
     }
 
+    function popupFor(id) {
+        const m = metaFor(id);
+        return (m && m.popup) ? String(m.popup).trim() : "";
+    }
+
+    function popupSourceFor(id) {
+        const p = popupFor(id);
+        if (p === "")
+            return "";
+        return Qt.resolvedUrl(p);
+    }
+
     function hasPopupFor(id) {
-        return id === "Clock" || id === "Weather" || id === "Calendar";
+        return popupFor(id) !== "";
+    }
+
+    // Width-budget auto-degradation: when enabled widgets exceed `budgetUnits`,
+    // step lower-priority widgets down toward their `minSpan` (preserving higher-priority ones).
+    function resolveSpanMap(ids, budgetUnits) {
+        const list = Array.isArray(ids) ? ids : [];
+        const map = {};
+        const items = [];
+        let total = 0;
+        for (let i = 0; i < list.length; i++) {
+            const wid = list[i];
+            const wanted = Config.widgetSpanFor(wid, defaultSpanFor(wid));
+            const minS = Math.min(wanted, minSpanFor(wid));
+            map[wid] = wanted;
+            total += wanted;
+            items.push({ id: wid, index: i, priority: priorityFor(wid), minSpan: minS });
+        }
+        if (typeof budgetUnits !== "number" || !isFinite(budgetUnits) || budgetUnits <= 0 || total <= budgetUnits)
+            return map;
+        // Lowest priority first; break ties by collapsing later items first.
+        items.sort((a, b) => (a.priority !== b.priority) ? (a.priority - b.priority) : (b.index - a.index));
+        let guard = 0;
+        while (total > budgetUnits && guard < 32) {
+            let shrunk = false;
+            for (let i = 0; i < items.length && total > budgetUnits; i++) {
+                const it = items[i];
+                if (map[it.id] > it.minSpan) {
+                    map[it.id] -= 1;
+                    total -= 1;
+                    shrunk = true;
+                }
+            }
+            if (!shrunk)
+                break;
+            guard++;
+        }
+        return map;
     }
 
     readonly property string scanner:
@@ -94,12 +159,15 @@ Singleton {
         + "    wid = name[:-4]\n"
         + "    title = wid\n"
         + "    span = 2\n"
+        + "    min_span = 1\n"
+        + "    priority = 50\n"
+        + "    popup = ''\n"
         + "    desc = ''\n"
         + "    path = os.path.join(d, name)\n"
         + "    try:\n"
         + "        with open(path, encoding='utf-8') as fh:\n"
         + "            for i, line in enumerate(fh):\n"
-        + "                if i > 18:\n"
+        + "                if i > 24:\n"
         + "                    break\n"
         + "                s = line.strip()\n"
         + "                if s.startswith('// widget:'):\n"
@@ -109,11 +177,23 @@ Singleton {
         + "                        span = max(1, min(3, int(s.split(':', 1)[1].strip())))\n"
         + "                    except Exception:\n"
         + "                        pass\n"
+        + "                elif s.startswith('// minSpan:'):\n"
+        + "                    try:\n"
+        + "                        min_span = max(1, min(3, int(s.split(':', 1)[1].strip())))\n"
+        + "                    except Exception:\n"
+        + "                        pass\n"
+        + "                elif s.startswith('// priority:'):\n"
+        + "                    try:\n"
+        + "                        priority = int(s.split(':', 1)[1].strip())\n"
+        + "                    except Exception:\n"
+        + "                        pass\n"
+        + "                elif s.startswith('// popup:'):\n"
+        + "                    popup = s.split(':', 1)[1].strip()\n"
         + "                elif s.startswith('// desc:'):\n"
         + "                    desc = s.split(':', 1)[1].strip()\n"
         + "    except OSError:\n"
         + "        continue\n"
-        + "    print(f'{wid}\\t{title}\\t{span}\\t{desc}')\n"
+        + "    print(f'{wid}\\t{title}\\t{span}\\t{min_span}\\t{priority}\\t{popup}\\t{desc}')\n"
 
     function rescan() {
         scan.running = false;
@@ -134,9 +214,13 @@ Singleton {
                     const id = (parts[0] || "").trim();
                     const title = (parts[1] || id).trim();
                     const span = Math.max(1, Math.min(3, parseInt(parts[2] || "2", 10) || 2));
-                    const desc = (parts[3] || "").trim();
+                    const minSpan = Math.max(1, Math.min(span, parseInt(parts[3] || "1", 10) || 1));
+                    const parsedPrio = parseInt(parts[4] || "50", 10);
+                    const priority = isNaN(parsedPrio) ? 50 : parsedPrio;
+                    const popup = (parts[5] || "").trim();
+                    const desc = (parts[6] || "").trim();
                     if (id !== "")
-                        rows.push({ id: id, title: title || id, defaultSpan: span, desc: desc });
+                        rows.push({ id: id, title: title || id, defaultSpan: span, minSpan: minSpan, priority: priority, popup: popup, desc: desc });
                 }
                 if (rows.length > 0)
                     root.available = rows;

@@ -1,5 +1,8 @@
 // widget: 天气
 // span: 2
+// minSpan: 1
+// priority: 60
+// popup: WeatherPopup.qml
 // desc: 实时天气 · 逐时与 7 日预报 · 城市搜索
 
 import QtQuick
@@ -27,47 +30,59 @@ Item {
     // 1. Horizontal 2x1 / 3x1 layout
     Row {
         visible: !root.vertical && root.spanUnits >= 2
-        anchors.centerIn: parent
-        spacing: Math.max(5, Math.round(root.iconUnit * 0.14))
+        anchors.fill: parent
+        anchors.leftMargin: Math.max(8, Math.round(root.iconUnit * 0.16))
+        anchors.rightMargin: Math.max(8, Math.round(root.iconUnit * 0.14))
+        spacing: Math.max(6, Math.round(root.iconUnit * 0.14))
 
-        Text {
+        Rectangle {
+            readonly property int iconBox: Math.max(26, Math.round(root.iconUnit * 0.68))
+            width: iconBox
+            height: iconBox
+            radius: Math.round(iconBox * 0.34)
             anchors.verticalCenter: parent.verticalCenter
-            text: root.meta.icon
-            font.family: Theme.symbolFont
-            font.pixelSize: Math.max(18, Math.round(root.iconUnit * 0.52))
-            font.variableAxes: ({ "FILL": 1.0, "wght": 500, "GRAD": 0, "opsz": 24 })
-            color: root.meta.tint
-            renderType: Text.QtRendering
+            color: Qt.rgba(Qt.color(root.meta.tint).r, Qt.color(root.meta.tint).g, Qt.color(root.meta.tint).b, Theme.glassLight ? 0.12 : 0.18)
+
+            Text {
+                anchors.centerIn: parent
+                text: root.meta.icon
+                font.family: Theme.symbolFont
+                font.pixelSize: Math.max(17, Math.round(root.iconUnit * 0.44))
+                font.variableAxes: ({ "FILL": 1.0, "wght": 500, "GRAD": 0, "opsz": 24 })
+                color: root.meta.tint
+                renderType: Text.QtRendering
+            }
         }
 
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 0
-            width: Math.max(36, root.width - Math.round(root.iconUnit * 0.86))
+            spacing: 1
+            width: Math.max(36, parent.width - Math.max(26, Math.round(root.iconUnit * 0.68)) - parent.spacing)
 
             Row {
+                width: parent.width
                 spacing: 4
                 Text {
+                    id: tempLabel
                     text: root.tempText
                     color: Theme.text
                     font.family: WidgetService.monoFont
                     font.features: ({ "tnum": 1 })
-                    font.pixelSize: Math.max(13, Math.round(root.iconUnit * 0.37))
+                    font.pixelSize: Math.max(13, Math.round(root.iconUnit * 0.36))
                     font.weight: Font.Bold
-                    lineHeight: 0.95
+                    lineHeight: 0.96
                     renderType: Text.QtRendering
                 }
                 Text {
                     visible: root.spanUnits >= 3 && WidgetService.weatherReady
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 1
+                    anchors.baseline: tempLabel.baseline
                     text: WidgetService.cityName
                     color: Theme.textMuted
                     font.family: Theme.uiFont
-                    font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.23))
+                    font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.22))
                     font.weight: Font.Medium
                     elide: Text.ElideRight
-                    width: Math.max(24, parent.parent.width - 38)
+                    width: Math.max(20, parent.width - tempLabel.implicitWidth - 4)
                     renderType: Text.QtRendering
                 }
             }
@@ -77,7 +92,7 @@ Item {
                 text: root.subText
                 color: Theme.textMuted
                 font.family: Theme.uiFont
-                font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.215))
+                font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.205))
                 font.weight: Font.Medium
                 elide: Text.ElideRight
                 renderType: Text.QtRendering

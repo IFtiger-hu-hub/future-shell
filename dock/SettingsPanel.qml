@@ -1073,20 +1073,13 @@ Item {
                 }
                 ToggleRow {
                     title: "悬停时预览窗口"
-                    subtitle: "无需点击，停留片刻即弹出窗口缩略图"
+                    subtitle: "无需点击，停留片刻即弹出窗口缩略图（文件夹与分组始终支持悬停或点击自动弹出）"
                     checked: Config.hoverPreview
                     onToggled: on => Config.set("hoverPreview", on)
-                }
-                ToggleRow {
-                    title: "悬停时自动打开文件夹"
-                    subtitle: "鼠标停留在快捷文件夹或应用分组图标上时自动展开面板"
-                    checked: Config.hoverFolder
-                    onToggled: on => Config.set("hoverFolder", on)
                 }
                 SliderRow {
                     title: "悬停弹出延迟"
                     valueText: Config.hoverPreviewDelay + " ms"
-                    enabled: Config.hoverPreview || Config.hoverFolder
                     from: 120
                     to: 1200
                     step: 20

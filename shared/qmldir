@@ -1,3 +1,5 @@
 singleton Pinyin 1.0 Pinyin.qml
 singleton ShellBridge 1.0 ShellBridge.qml
 LiquidGooeySurface 1.0 LiquidGooeySurface.qml
+RollingDigits 1.0 RollingDigits.qml
+FadeText 1.0 FadeText.qml

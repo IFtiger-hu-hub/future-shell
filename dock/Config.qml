@@ -50,7 +50,7 @@ Singleton {
     property string middleClick: "new"
     property bool wheelSwitch: true
     property bool hoverPreview: false
-    property bool hoverFolder: false
+    property bool hoverFolder: true
     property int hoverPreviewDelay: 360
     // bottom | top | left | right
     property string position: "bottom"
@@ -155,7 +155,7 @@ Singleton {
         middleClick: "new",
         wheelSwitch: true,
         hoverPreview: false,
-        hoverFolder: false,
+        hoverFolder: true,
         hoverPreviewDelay: 360,
         position: "bottom",
         screenPositions: ({}),
