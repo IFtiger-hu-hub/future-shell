@@ -4,6 +4,6 @@ Name=Future Shell
 Comment=Unified Quickshell dock and MD3 desktop shell
 Icon=future-shell
 NoDisplay=true
-Exec=/usr/bin/quickshell
+Exec=/usr/bin/dux-qt-runtime
 X-KDE-Wayland-Interfaces=org_kde_plasma_window_management
 X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

@@ -2,7 +2,7 @@
 
 Name:           future-shell
 Version:        %{?pkg_version}%{!?pkg_version:1.0.0}
-Release:        %{?pkg_release}%{!?pkg_release:6}%{?dist}
+Release:        %{?pkg_release}%{!?pkg_release:40}%{?dist}
 Summary:        Unified single-process Quickshell dockbar and MD3 desktop shell for KDE Plasma Wayland
 License:        MIT
 URL:            https://github.com/IFtiger-hu-hub/future-shell
@@ -34,7 +34,7 @@ Recommends:     inotify-tools
 Recommends:     brightnessctl
 Recommends:     power-profiles-daemon
 Recommends:     NetworkManager
-Suggests:       quickshell
+Requires:       dux-qt-runtime
 
 %description
 Single-process Quickshell desktop suite for KDE Plasma Wayland combining a
@@ -74,7 +74,7 @@ fi
 if compgen -G "shared/shaders/*.qsb" >/dev/null; then
     install -m 0644 shared/shaders/*.qsb %{buildroot}%{_datadir}/future-shell/shared/shaders/
 fi
-for py in shell-helper.py capture-window.py kwin-shade.py extract_seed.py; do
+for py in shell-helper.py capture-window.py kwin-shade.py extract_seed.py stocks-cli.py notes-store.py translate-cli.py; do
     install -m 0755 "shared/helper/${py}" "%{buildroot}%{_datadir}/future-shell/shared/helper/${py}"
     sed -i '1s|^#!/usr/bin/env python3$|#!/usr/bin/python3|' "%{buildroot}%{_datadir}/future-shell/shared/helper/${py}"
 done
@@ -164,6 +164,28 @@ fi
 %{_datadir}/icons/hicolor/scalable/apps/future-shell.svg
 
 %changelog
+* Tue Dec 22 2026 Future Shell Maintainers - 1.0.0-40
+- Switch runtime to `dux-qt-runtime` with `//@ pragma RenderControl` enabled (`Requires: dux-qt-runtime`, desktop `Exec=/usr/bin/dux-qt-runtime`).
+- Add Notes, Stocks, and Translate Dock widgets (with Primary Selection capsule) and `QuickOsdPopup`.
+- Fix Wi-Fi connection against existing/KDE `agent-owned` profiles (`LC_ALL=C.UTF-8`, `psk-flags=0` update + `con up` + auto-rescan) and password input focus/IME commit.
+- Phase 1-4 optimization: fix `Md3TrayMenu` submenu leak, `UnifiedLauncherPopup` binding break, `QuickOsdPopup` brightness `TypeError`, `shell-helper.py` SIGTERM/zombie/async-clipboard handling, zero-fork `org.kde.ScreenBrightness` D-Bus in `shell-helper.py`, `LiquidGooeySurface` 64px FBO bucketing, lazy `CurveRenderer` Shapes, async/cached non-mipmap icons, `Tasks.structureRevision` split, and `Dock` `dodged` binding loop fix (~717 MiB -> ~252 MiB RSS).
+
+* Mon Dec 21 2026 Future Shell Maintainers - 1.0.0-18
+- Fix first-click Dock/TrayBar disappearance flicker caused by Quickshell toggling `Qt::WindowTransparentForInput` when `DockOverlay`/`PopupOverlay` transitioned from an empty `0x0` `Region` mask to a non-empty mask (triggering a QtWayland window destroy/recreate cycle that disrupted KWin's Top-layer compositing stack) by keeping a persistent non-empty `1x1` corner mask at idle.
+- Eliminate the residual Dock/Tray rim border line inside the liquid meniscus bridge root by deepening `meniscus_gooey.frag.qsb` overlap into `dBar` (`-3.25px` tonal / `-2.0px` glass), blending seamlessly into `barFillColor` (`uSocketRect.yzw`) across the bar contact seam, and switching `Glass.qml` inverted flares to open interior contours (`rimOutline`).
+
+* Mon Dec 21 2026 Future Shell Maintainers - 1.0.0-17
+- Clamp `CellSplitPopup.visualBounds` strictly outside `rimCoord` (matching `Md3CellSplitHost`) so `DockOverlay`'s input mask never overlaps the Dock bar during emerge/close and steals pointer hover (`overIcons`), drop `WlrKeyboardFocus.Exclusive` pulses on non-text popups (`group`/`folder`/`widget`/`quicksettings`/`sound`/`wifi`/etc.) so KWin doesn't strip active-window state, arm `popupSwitchHoldTimer` on pin-state transitions, and guard `onActiveWindowSwitched` / `onExternalWindowActivated` with `hasAnyActiveWindow()`.
+
+* Mon Dec 21 2026 Future Shell Maintainers - 1.0.0-16
+- Remove declarative `property bool revealed: !autoHideMode` binding in both `Dock.qml` and `TrayBar.qml` that silently overwrote `revealed = false` on the first asynchronous `autoHideMode` transition before imperative assignments detached the binding, and gate `settled` slide animations until `Config`/`ThemeState` and `kscreen-doctor` output UUID probes complete.
+
+* Mon Dec 21 2026 Future Shell Maintainers - 1.0.0-15
+- Fix first-click auto-hide bounce and cold-start focus-loss dismissal in both Dock and TrayBar by issuing a unified 75ms Exclusive keyboard-focus pulse on initial modal open, locking `revealed` during popup switch transitions, guarding dismissal while popups are animating or bars are hovered, and initializing `SystemServices._rebuildWindows()` on startup.
+
+* Mon Dec 21 2026 Future Shell Maintainers - 1.0.0-14
+- Always trigger folder stack and app group popovers on hover or click, allow hover-gliding across folders/groups even while pinned, and guard focus-loss dismissal when hovering folder/group panels.
+
 * Sat Dec 19 2026 Future Shell Maintainers - 1.0.0-6
 - Add modular Dockbar Widgets system (`WidgetService.qml`, `WidgetHost.qml`, `Widgets.qml`) with three default `2x1` (`2 * iconSize + 1 * iconSpacing`, auto-transposed to `1x2` on vertical Docks, extensible `1x1` / `2x1` / `3x1`) cards and C2 liquid meniscus detail popups: `时间` (`Clock.qml` + `ClockPopup.qml` world clocks/timer/stopwatch), `天气` (`Weather.qml` + `WeatherPopup.qml` zero-key Open-Meteo + IP auto-location + city search + disk cache), and `日历` (`Calendar.qml` + `CalendarPopup.qml` interactive month calendar with offline 1900-2100 Chinese lunar & 24 solar terms).
 

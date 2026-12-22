@@ -5,21 +5,21 @@ APP_DIR="/usr/share/future-shell"
 
 resolve_quickshell() {
     local candidate
-    for candidate in qs quickshell; do
+    for candidate in dux-qt-runtime qs quickshell; do
         if command -v "$candidate" >/dev/null 2>&1; then
             readlink -f "$(command -v "$candidate")"
             return 0
         fi
     done
     if [[ -n "${HOME:-}" ]]; then
-        for candidate in "$HOME/.local/bin/qs" "$HOME/.local/bin/quickshell"; do
+        for candidate in "$HOME/.local/bin/dux-qt-runtime" "$HOME/.local/bin/qs" "$HOME/.local/bin/quickshell"; do
             if [[ -x "$candidate" ]]; then
                 readlink -f "$candidate"
                 return 0
             fi
         done
     fi
-    for candidate in /usr/local/bin/qs /usr/local/bin/quickshell; do
+    for candidate in /usr/local/bin/dux-qt-runtime /usr/local/bin/qs /usr/local/bin/quickshell; do
         if [[ -x "$candidate" ]]; then
             readlink -f "$candidate"
             return 0
@@ -30,7 +30,7 @@ resolve_quickshell() {
 
 BIN="$(resolve_quickshell || true)"
 if [[ -z "$BIN" ]]; then
-    echo "future-shell: quickshell binary not found (install quickshell or add it to PATH)." >&2
+    echo "future-shell: dux-qt-runtime (or quickshell) binary not found." >&2
     exit 1
 fi
 
@@ -142,7 +142,7 @@ if [[ -n "$RUNNING_ID" ]]; then
     fi
 fi
 
-if [[ "$BIN" != "/usr/bin/quickshell" && -n "${HOME:-}" ]]; then
+if [[ "$BIN" != "/usr/bin/dux-qt-runtime" && -n "${HOME:-}" ]]; then
     DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
     DESKTOP_FILE="$DATA_DIR/org.quickshell.future-shell.desktop"
     EXPECTED_CONTENT="[Desktop Entry]
