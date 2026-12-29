@@ -2,6 +2,12 @@
 
 Unified single-process Quickshell desktop suite for KDE Plasma Wayland, fusing the macOS-style dockbar (`dock/`) and the Material Design 3 system tray & quick settings shell (`tray/`) under one `ShellRoot`, one shared component/service layer (`shared/`), and one resident Python helper (`shared/helper/shell-helper.py`).
 
+## Screenshots
+
+![Future Shell Desktop Overview](docs/screenshots/desktop-overview.png)
+
+![Future Shell Material Design 3 Quick Settings](docs/screenshots/quick-settings.png)
+
 ## Architecture
 
 ```text
