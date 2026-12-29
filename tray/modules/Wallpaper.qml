@@ -29,12 +29,13 @@ Variants {
             visible: ThemeState.wallpaperMode === "kde"
             source: (ThemeState.wallpaperMode === "kde" && ThemeState.kdeWallpaperPath) ? ("file://" + ThemeState.kdeWallpaperPath) : ""
             sourceSize: Qt.size(
-                wpWin.screen ? Math.min(2560, Math.round(wpWin.screen.width * 1.25)) : 1920,
-                wpWin.screen ? Math.min(1600, Math.round(wpWin.screen.height * 1.25)) : 1080
+                wpWin.screen ? Math.min(2560, Math.round(wpWin.screen.width)) : 1920,
+                wpWin.screen ? Math.min(1600, Math.round(wpWin.screen.height)) : 1080
             )
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            cache: true
+            // Release CPU-side QImage (~16 MiB per unique screen resolution) immediately after GPU upload
+            cache: false
             smooth: true
         }
 

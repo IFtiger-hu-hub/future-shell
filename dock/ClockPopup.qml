@@ -7,14 +7,37 @@ PopoverPlate {
     property bool opened: false
     property int tabIndex: 0
 
-    width: 348
-    height: 326
-    radius: 22
+    readonly property int baseWidth: 360
+    readonly property int baseHeight: 342
+    readonly property int minPopupWidth: 310
+    readonly property int minPopupHeight: 286
+    property real overrideWidth: 0
+    property real overrideHeight: 0
 
-    onOpenedChanged: WidgetService.detailClockOpen = opened
+    width: overrideWidth > 0 ? overrideWidth : baseWidth
+    height: overrideHeight > 0 ? overrideHeight : baseHeight
+    radius: 26
+
+    readonly property int bodyAvailH: Math.max(190, Math.round(height - 84))
+    readonly property real sizeScale: Math.max(0.86, Math.min(1.55, Math.min(width / 360.0, height / 342.0)))
+
+    readonly property color hairlineCol: Theme.glassLight ? Qt.rgba(0, 0, 0, 0.08) : Qt.rgba(1, 1, 1, 0.10)
+    readonly property color ringOutline: Theme.glassLight ? Qt.rgba(0, 0, 0, 0.13) : Qt.rgba(1, 1, 1, 0.16)
+    readonly property color inkBg: Theme.glassLight ? "#14161A" : "#F5F7FA"
+    readonly property color inkFg: Theme.glassLight ? "#FFFFFF" : "#111317"
+    readonly property color timerAmber: Theme.glassLight ? "#B45309" : "#FBBF24"
+
+    onOpenedChanged: {
+        WidgetService.detailClockOpen = opened;
+        if (opened && dockView && dockView.activeWidgetId === "Focus")
+            tabIndex = 1;
+    }
     Component.onCompleted: {
-        if (opened)
+        if (opened) {
             WidgetService.detailClockOpen = true;
+            if (dockView && dockView.activeWidgetId === "Focus")
+                tabIndex = 1;
+        }
     }
     Component.onDestruction: {
         if (WidgetService.detailClockOpen)
@@ -22,15 +45,14 @@ PopoverPlate {
     }
 
     readonly property var worldCities: [
-        { name: "本地", tag: "当前时区", local: true, offset: 0 },
-        { name: "东京", tag: "UTC+9", local: false, offset: 9 },
-        { name: "伦敦", tag: "UTC+0", local: false, offset: 0 },
-        { name: "纽约", tag: "UTC-5", local: false, offset: -5 }
+        { name: "东京", tag: "UTC+9", offset: 9 },
+        { name: "伦敦", tag: "UTC+0", offset: 0 },
+        { name: "纽约", tag: "UTC-5", offset: -5 }
     ]
     readonly property var timerPresets: [
         { label: "5分", min: 5 },
         { label: "15分", min: 15 },
-        { label: "25分 番茄", min: 25 },
+        { label: "25分", min: 25 },
         { label: "45分", min: 45 }
     ]
 
@@ -43,427 +65,359 @@ PopoverPlate {
 
     Column {
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 12
+        anchors.margins: 20
+        spacing: 16
 
-        // Segmented 3-tab header: 时钟 / 倒计时 / 秒表
-        Rectangle {
+        // Top monochrome ink tabs + pin button
+        Item {
             width: parent.width
-            height: 34
-            radius: 11
-            color: Theme.cardBg
-            border.width: 1
-            border.color: Theme.cardBorder
+            height: 28
 
-            Row {
-                anchors.fill: parent
-                anchors.margins: 3
-                spacing: 4
+            WidgetInkTabs {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                tabs: [
+                    { title: "时钟", activeDot: false },
+                    { title: "倒计时", activeDot: WidgetService.timerRunning },
+                    { title: "秒表", activeDot: WidgetService.stopwatchRunning }
+                ]
+                currentIndex: root.tabIndex
+                onSelected: idx => root.tabIndex = idx
+            }
 
-                Repeater {
-                    model: [
-                        { title: "时钟", icon: "schedule", activeDot: false },
-                        { title: "倒计时", icon: "timer", activeDot: WidgetService.timerRunning },
-                        { title: "秒表", icon: "av_timer", activeDot: WidgetService.stopwatchRunning }
-                    ]
-
-                    Rectangle {
-                        id: tabBtn
-                        required property var modelData
-                        required property int index
-                        readonly property bool current: root.tabIndex === index
-                        width: (parent.width - 8) / 3
-                        height: parent.height
-                        radius: 8
-                        color: current
-                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.18 : 0.28)
-                            : (tabHover.hovered ? Theme.cardHover : "transparent")
-                        border.width: current ? 1 : 0
-                        border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45)
-
-                        Row {
-                            anchors.centerIn: parent
-                            spacing: 5
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: tabBtn.modelData.icon
-                                font.family: Theme.symbolFont
-                                font.pixelSize: 15
-                                color: tabBtn.current ? Theme.accent : Theme.textMuted
-                            }
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: tabBtn.modelData.title
-                                font.family: Theme.uiFont
-                                font.pixelSize: 12
-                                font.weight: tabBtn.current ? Font.DemiBold : Font.Medium
-                                color: tabBtn.current ? Theme.accent : Theme.text
-                            }
-                            Rectangle {
-                                visible: tabBtn.modelData.activeDot
-                                anchors.verticalCenter: parent.verticalCenter
-                                width: 6
-                                height: 6
-                                radius: 3
-                                color: Theme.accent
-                            }
-                        }
-
-                        HoverHandler { id: tabHover; cursorShape: Qt.PointingHandCursor }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: root.tabIndex = tabBtn.index
-                        }
-                    }
-                }
+            WidgetPinButton {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                dockView: root.dockView
+                buttonSize: 28
             }
         }
 
-        // ─────────────── Tab 0: Clock & World Time ───────────────
-        Column {
+        // ─────────────── Tab 0: Asymmetric Editorial Clock & World Tiles ───────────────
+        Item {
             visible: root.tabIndex === 0
             width: parent.width
-            spacing: 10
+            height: root.bodyAvailH
 
-            Rectangle {
-                width: parent.width
-                height: 112
-                radius: 16
-                color: Theme.cardBg
-                border.width: 1
-                border.color: Theme.cardBorder
+            // Left: Primary local clock hero directly on canvas
+            Column {
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.round(parent.width * 0.52)
+                spacing: Math.max(5, Math.round(6 * Math.min(1.3, root.sizeScale)))
 
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 4
+                Text {
+                    text: WidgetService.isDay ? "wb_sunny" : "bedtime"
+                    font.family: Theme.symbolFont
+                    font.pixelSize: Math.round(24 * Math.min(1.35, root.sizeScale))
+                    font.variableAxes: ({ "FILL": 1.0, "wght": 500, "GRAD": 0, "opsz": 24 })
+                    color: WidgetService.isDay ? (Theme.glassLight ? "#D97706" : "#FBBF24") : Theme.accent
+                }
 
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 4
+                Text {
+                    text: "本地 · " + WidgetService.periodText
+                    font.family: Theme.uiFont
+                    font.pixelSize: Math.round(13 * Math.min(1.25, root.sizeScale))
+                    font.weight: Font.DemiBold
+                    color: Theme.accent
+                }
 
-                        Text {
-                            text: WidgetService.hhmm
-                            font.family: WidgetService.monoFont
-                            font.pixelSize: 38
-                            font.weight: Font.Bold
-                            color: Theme.text
-                        }
-                        Column {
-                            anchors.bottom: parent.bottom
-                            anchors.bottomMargin: 5
-                            spacing: 1
-
-                            Text {
-                                text: WidgetService.periodText
-                                font.family: Theme.uiFont
-                                font.pixelSize: 10
-                                font.weight: Font.DemiBold
-                                color: Theme.accent
-                            }
-                            Text {
-                                text: ":" + WidgetService.ss
-                                font.family: WidgetService.monoFont
-                                font.pixelSize: 14
-                                font.weight: Font.DemiBold
-                                color: Theme.textMuted
-                            }
-                        }
-                    }
+                Row {
+                    spacing: 3
 
                     Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: Qt.formatDate(WidgetService.now, "yyyy年M月d日") + " · " + WidgetService.weekdayText
+                        id: heroTimeTxt
+                        text: WidgetService.hhmm
                         font.family: Theme.uiFont
-                        font.pixelSize: 12
-                        font.weight: Font.Medium
+                        font.features: ({ "tnum": 1 })
+                        font.pixelSize: Math.round(42 * root.sizeScale)
+                        font.weight: Font.Bold
+                        lineHeight: 0.92
                         color: Theme.text
+                        renderType: Text.QtRendering
                     }
 
                     Text {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        text: WidgetService.todayLunar.yearGanZhi + " · " + WidgetService.todayLunar.fullText
+                        anchors.baseline: heroTimeTxt.baseline
+                        text: ":" + WidgetService.ss
                         font.family: Theme.uiFont
-                        font.pixelSize: 11
-                        color: WidgetService.todayLunar.isHighlight ? Theme.accent : Theme.textMuted
+                        font.features: ({ "tnum": 1 })
+                        font.pixelSize: Math.round(14 * Math.min(1.35, root.sizeScale))
+                        font.weight: Font.DemiBold
+                        color: Theme.textMuted
                     }
+                }
+
+                Text {
+                    text: Qt.formatDate(WidgetService.now, "M月d日") + " · " + WidgetService.weekdayText
+                    font.family: Theme.uiFont
+                    font.pixelSize: Math.round(13 * Math.min(1.25, root.sizeScale))
+                    font.weight: Font.Medium
+                    color: Theme.text
+                }
+
+                Text {
+                    width: parent.width
+                    elide: Text.ElideRight
+                    text: WidgetService.todayLunar.yearGanZhi + " · " + WidgetService.todayLunar.fullText
+                    font.family: Theme.uiFont
+                    font.pixelSize: Math.round(11 * Math.min(1.2, root.sizeScale))
+                    color: Theme.textMuted
                 }
             }
 
-            Grid {
-                width: parent.width
-                columns: 2
-                columnSpacing: 8
-                rowSpacing: 8
+            // Right: 3 quiet hairline-outlined world city tiles
+            Column {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                width: Math.round(parent.width * 0.44)
+                spacing: 8
 
                 Repeater {
                     model: root.worldCities
 
                     Rectangle {
                         required property var modelData
-                        width: (parent.width - 8) / 2
-                        height: 60
-                        radius: 13
-                        color: Theme.cardBg
+                        width: parent.width
+                        height: Math.max(48, Math.min(104, Math.floor((root.bodyAvailH - 24) / 3)))
+                        radius: 14
+                        color: "transparent"
                         border.width: 1
-                        border.color: Theme.cardBorder
+                        border.color: root.hairlineCol
 
-                        Item {
-                            anchors.fill: parent
+                        Column {
+                            anchors.left: parent.left
                             anchors.leftMargin: 12
-                            anchors.rightMargin: 12
-
-                            Column {
-                                anchors.left: parent.left
-                                anchors.verticalCenter: parent.verticalCenter
-                                spacing: 2
-
-                                Text {
-                                    text: modelData.name
-                                    font.family: Theme.uiFont
-                                    font.pixelSize: 12
-                                    font.weight: Font.DemiBold
-                                    color: Theme.text
-                                }
-                                Text {
-                                    text: modelData.tag
-                                    font.family: Theme.uiFont
-                                    font.pixelSize: 10
-                                    color: Theme.textMuted
-                                }
-                            }
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: 2
 
                             Text {
-                                anchors.right: parent.right
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.local ? WidgetService.hhmm : WidgetService.worldTimeText(modelData.offset)
-                                font.family: WidgetService.monoFont
-                                font.pixelSize: 17
+                                text: modelData.name
+                                font.family: Theme.uiFont
+                                font.pixelSize: Math.round(12 * Math.min(1.25, root.sizeScale))
                                 font.weight: Font.Bold
-                                color: modelData.local ? Theme.accent : Theme.text
+                                color: Theme.text
                             }
+                            Text {
+                                text: modelData.tag
+                                font.family: Theme.uiFont
+                                font.pixelSize: Math.round(10 * Math.min(1.2, root.sizeScale))
+                                color: Theme.textMuted
+                            }
+                        }
+
+                        Text {
+                            anchors.right: parent.right
+                            anchors.rightMargin: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: WidgetService.worldTimeText(modelData.offset)
+                            font.family: Theme.uiFont
+                            font.features: ({ "tnum": 1 })
+                            font.pixelSize: Math.round(16 * Math.min(1.35, root.sizeScale))
+                            font.weight: Font.Bold
+                            color: Theme.text
                         }
                     }
                 }
             }
         }
 
-        // ─────────────── Tab 1: Countdown Timer ───────────────
-        Column {
+        // ─────────────── Tab 1: Ring Gauge Countdown Timer ───────────────
+        Item {
+            id: timerTabBox
             visible: root.tabIndex === 1
             width: parent.width
-            spacing: 12
+            height: root.bodyAvailH
 
-            Row {
+            readonly property int ringDia: Math.max(106, Math.min(228, Math.round(Math.min(root.width * 0.48, root.bodyAvailH - 110))))
+
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
                 width: parent.width
-                spacing: 6
+                spacing: 14
 
-                Repeater {
-                    model: root.timerPresets
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 18
 
                     Rectangle {
-                        id: presetBtn
-                        required property var modelData
-                        readonly property bool chosen: WidgetService.timerTotalSec === modelData.min * 60
-                        width: (parent.width - 18) / 4
-                        height: 30
-                        radius: 9
-                        color: chosen
-                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.18 : 0.28)
-                            : (presetHover.hovered ? Theme.cardHover : Theme.cardBg)
+                        width: 34
+                        height: 34
+                        radius: 17
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: minusHover.hovered ? Theme.wellInCard : "transparent"
                         border.width: 1
-                        border.color: chosen ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.5) : Theme.cardBorder
-
+                        border.color: root.ringOutline
                         Text {
                             anchors.centerIn: parent
-                            text: presetBtn.modelData.label
+                            text: "-1m"
                             font.family: Theme.uiFont
                             font.pixelSize: 11
-                            font.weight: presetBtn.chosen ? Font.DemiBold : Font.Medium
-                            color: presetBtn.chosen ? Theme.accent : Theme.text
+                            font.weight: Font.DemiBold
+                            color: Theme.text
                         }
-
-                        HoverHandler { id: presetHover; cursorShape: Qt.PointingHandCursor }
-                        MouseArea {
-                            anchors.fill: parent
-                            onClicked: WidgetService.setTimerPreset(presetBtn.modelData.min)
-                        }
+                        HoverHandler { id: minusHover; cursorShape: Qt.PointingHandCursor }
+                        MouseArea { anchors.fill: parent; onClicked: WidgetService.adjustTimerMinutes(-1) }
                     }
-                }
-            }
 
-            Rectangle {
-                width: parent.width
-                height: 142
-                radius: 16
-                color: Theme.cardBg
-                border.width: 1
-                border.color: WidgetService.timerFinishedPulse ? Theme.accent : Theme.cardBorder
-
-                Column {
-                    anchors.centerIn: parent
-                    width: parent.width - 28
-                    spacing: 12
-
-                    Row {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        spacing: 16
-
-                        Rectangle {
-                            width: 34
-                            height: 34
-                            radius: 17
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: minusHover.hovered ? Theme.pillHover : Theme.pillBg
-                            border.width: 1
-                            border.color: Theme.pillBorder
-                            Text {
-                                anchors.centerIn: parent
-                                text: "-1m"
-                                font.family: Theme.uiFont
-                                font.pixelSize: 11
-                                font.weight: Font.DemiBold
-                                color: Theme.text
-                            }
-                            HoverHandler { id: minusHover; cursorShape: Qt.PointingHandCursor }
-                            MouseArea { anchors.fill: parent; onClicked: WidgetService.adjustTimerMinutes(-1) }
-                        }
-
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: WidgetService.formatDurationSec(WidgetService.timerRemainSec)
-                            font.family: WidgetService.monoFont
-                            font.pixelSize: 40
-                            font.weight: Font.Bold
-                            color: WidgetService.timerRunning ? Theme.accent : Theme.text
-                        }
-
-                        Rectangle {
-                            width: 34
-                            height: 34
-                            radius: 17
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: plusHover.hovered ? Theme.pillHover : Theme.pillBg
-                            border.width: 1
-                            border.color: Theme.pillBorder
-                            Text {
-                                anchors.centerIn: parent
-                                text: "+1m"
-                                font.family: Theme.uiFont
-                                font.pixelSize: 11
-                                font.weight: Font.DemiBold
-                                color: Theme.text
-                            }
-                            HoverHandler { id: plusHover; cursorShape: Qt.PointingHandCursor }
-                            MouseArea { anchors.fill: parent; onClicked: WidgetService.adjustTimerMinutes(1) }
-                        }
+                    WidgetRingGauge {
+                        width: timerTabBox.ringDia
+                        height: width
+                        strokeWidth: Math.max(8, Math.round(width * 0.07))
+                        accentColor: root.timerAmber
+                        value: WidgetService.timerTotalSec > 0
+                            ? (WidgetService.timerRemainSec / WidgetService.timerTotalSec)
+                            : 0
+                        centerText: WidgetService.formatDurationSec(WidgetService.timerRemainSec)
+                        centerSubText: WidgetService.timerFinishedPulse ? "已到时" : (WidgetService.timerRunning ? "倒计时中" : "已就绪")
+                        centerPixelSize: Math.round(24 * Math.min(1.45, width / 128.0))
+                        subPixelSize: 11
                     }
 
                     Rectangle {
-                        width: parent.width
-                        height: 6
-                        radius: 3
-                        color: Theme.track
+                        width: 34
+                        height: 34
+                        radius: 17
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: plusHover.hovered ? Theme.wellInCard : "transparent"
+                        border.width: 1
+                        border.color: root.ringOutline
+                        Text {
+                            anchors.centerIn: parent
+                            text: "+1m"
+                            font.family: Theme.uiFont
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
+                            color: Theme.text
+                        }
+                        HoverHandler { id: plusHover; cursorShape: Qt.PointingHandCursor }
+                        MouseArea { anchors.fill: parent; onClicked: WidgetService.adjustTimerMinutes(1) }
+                    }
+                }
+
+                // Preset pills
+                Row {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    spacing: 6
+
+                    Repeater {
+                        model: root.timerPresets
 
                         Rectangle {
-                            width: parent.width * Math.max(0, Math.min(1, WidgetService.timerTotalSec > 0
-                                ? (WidgetService.timerRemainSec / WidgetService.timerTotalSec) : 0))
-                            height: parent.height
-                            radius: 3
-                            color: Theme.accent
-                            Behavior on width { NumberAnimation { duration: 220; easing.type: Easing.OutCubic } }
+                            id: presetBtn
+                            required property var modelData
+                            readonly property bool chosen: WidgetService.timerTotalSec === modelData.min * 60
+                            width: Math.max(60, Math.min(112, Math.floor((root.width - 58) / 4)))
+                            height: 28
+                            radius: 14
+                            color: chosen ? Theme.wellInCard : (presetHover.hovered ? Theme.wellInCard : "transparent")
+                            border.width: 1
+                            border.color: chosen ? root.timerAmber : root.hairlineCol
+
+                            Text {
+                                anchors.centerIn: parent
+                                text: presetBtn.modelData.label
+                                font.family: Theme.uiFont
+                                font.pixelSize: 11
+                                font.weight: presetBtn.chosen ? Font.Bold : Font.Medium
+                                color: presetBtn.chosen ? root.timerAmber : Theme.textMuted
+                            }
+
+                            HoverHandler { id: presetHover; cursorShape: Qt.PointingHandCursor }
+                            MouseArea {
+                                anchors.fill: parent
+                                onClicked: WidgetService.setTimerPreset(presetBtn.modelData.min)
+                            }
                         }
                     }
                 }
-            }
 
-            Row {
-                width: parent.width
-                spacing: 10
+                // Bottom monochrome ink primary control + outline reset
+                Row {
+                    width: parent.width
+                    spacing: 10
 
-                Rectangle {
-                    width: (parent.width - 10) * 0.64
-                    height: 40
-                    radius: 12
-                    color: startTimerHover.hovered ? Qt.lighter(Theme.accent, 1.07) : Theme.accent
+                    Rectangle {
+                        width: (parent.width - 10) * 0.66
+                        height: 38
+                        radius: 19
+                        color: startTimerHover.hovered ? Qt.rgba(root.inkBg.r, root.inkBg.g, root.inkBg.b, 0.86) : root.inkBg
 
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 6
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: WidgetService.timerRunning ? "pause" : "play_arrow"
-                            font.family: Theme.symbolFont
-                            font.pixelSize: 18
-                            color: "#ffffff"
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 6
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: WidgetService.timerRunning ? "pause" : "play_arrow"
+                                font.family: Theme.symbolFont
+                                font.pixelSize: 18
+                                color: root.inkFg
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: WidgetService.timerRunning ? "暂停计时" : "开始倒计时"
+                                font.family: Theme.uiFont
+                                font.pixelSize: 13
+                                font.weight: Font.Bold
+                                color: root.inkFg
+                            }
                         }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: WidgetService.timerRunning ? "暂停计时" : "开始倒计时"
-                            font.family: Theme.uiFont
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
-                            color: "#ffffff"
-                        }
+
+                        HoverHandler { id: startTimerHover; cursorShape: Qt.PointingHandCursor }
+                        MouseArea { anchors.fill: parent; onClicked: WidgetService.toggleTimer() }
                     }
 
-                    HoverHandler { id: startTimerHover; cursorShape: Qt.PointingHandCursor }
-                    MouseArea { anchors.fill: parent; onClicked: WidgetService.toggleTimer() }
-                }
+                    Rectangle {
+                        width: (parent.width - 10) * 0.34
+                        height: 38
+                        radius: 19
+                        color: resetTimerHover.hovered ? Theme.wellInCard : "transparent"
+                        border.width: 1
+                        border.color: root.ringOutline
 
-                Rectangle {
-                    width: (parent.width - 10) * 0.36
-                    height: 40
-                    radius: 12
-                    color: resetTimerHover.hovered ? Theme.pillHover : Theme.pillBg
-                    border.width: 1
-                    border.color: Theme.pillBorder
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 4
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "restart_alt"
+                                font.family: Theme.symbolFont
+                                font.pixelSize: 16
+                                color: Theme.text
+                            }
+                            Text {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "重置"
+                                font.family: Theme.uiFont
+                                font.pixelSize: 12
+                                font.weight: Font.Medium
+                                color: Theme.text
+                            }
+                        }
 
-                    Row {
-                        anchors.centerIn: parent
-                        spacing: 4
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "restart_alt"
-                            font.family: Theme.symbolFont
-                            font.pixelSize: 16
-                            color: Theme.text
-                        }
-                        Text {
-                            anchors.verticalCenter: parent.verticalCenter
-                            text: "重置"
-                            font.family: Theme.uiFont
-                            font.pixelSize: 12
-                            font.weight: Font.Medium
-                            color: Theme.text
-                        }
+                        HoverHandler { id: resetTimerHover; cursorShape: Qt.PointingHandCursor }
+                        MouseArea { anchors.fill: parent; onClicked: WidgetService.resetTimer() }
                     }
-
-                    HoverHandler { id: resetTimerHover; cursorShape: Qt.PointingHandCursor }
-                    MouseArea { anchors.fill: parent; onClicked: WidgetService.resetTimer() }
                 }
             }
         }
 
-        // ─────────────── Tab 2: Stopwatch ───────────────
+        // ─────────────── Tab 2: Editorial Stopwatch ───────────────
         Column {
             visible: root.tabIndex === 2
             width: parent.width
-            spacing: 10
+            spacing: 14
 
-            Rectangle {
+            Item {
                 width: parent.width
-                height: 76
-                radius: 15
-                color: Theme.cardBg
-                border.width: 1
-                border.color: Theme.cardBorder
+                height: Math.max(56, Math.round(62 * Math.min(1.3, root.sizeScale)))
 
                 Text {
                     anchors.centerIn: parent
                     text: WidgetService.formatStopwatch(WidgetService.stopwatchElapsedMs)
-                    font.family: WidgetService.monoFont
-                    font.pixelSize: 34
+                    font.family: Theme.uiFont
+                    font.features: ({ "tnum": 1 })
+                    font.pixelSize: Math.round(38 * Math.min(1.45, root.sizeScale))
                     font.weight: Font.Bold
                     color: WidgetService.stopwatchRunning ? Theme.accent : Theme.text
                 }
@@ -476,8 +430,8 @@ PopoverPlate {
                 Rectangle {
                     width: (parent.width - 16) * 0.44
                     height: 36
-                    radius: 11
-                    color: swToggleHover.hovered ? Qt.lighter(Theme.accent, 1.07) : Theme.accent
+                    radius: 18
+                    color: swToggleHover.hovered ? Qt.rgba(root.inkBg.r, root.inkBg.g, root.inkBg.b, 0.86) : root.inkBg
 
                     Row {
                         anchors.centerIn: parent
@@ -487,15 +441,15 @@ PopoverPlate {
                             text: WidgetService.stopwatchRunning ? "pause" : "play_arrow"
                             font.family: Theme.symbolFont
                             font.pixelSize: 17
-                            color: "#ffffff"
+                            color: root.inkFg
                         }
                         Text {
                             anchors.verticalCenter: parent.verticalCenter
                             text: WidgetService.stopwatchRunning ? "暂停" : "开始"
                             font.family: Theme.uiFont
                             font.pixelSize: 12
-                            font.weight: Font.DemiBold
-                            color: "#ffffff"
+                            font.weight: Font.Bold
+                            color: root.inkFg
                         }
                     }
 
@@ -506,11 +460,11 @@ PopoverPlate {
                 Rectangle {
                     width: (parent.width - 16) * 0.28
                     height: 36
-                    radius: 11
-                    opacity: WidgetService.stopwatchElapsedMs > 0 ? 1.0 : 0.45
-                    color: swLapHover.hovered && WidgetService.stopwatchElapsedMs > 0 ? Theme.pillHover : Theme.pillBg
+                    radius: 18
+                    opacity: WidgetService.stopwatchElapsedMs > 0 ? 1.0 : 0.42
+                    color: swLapHover.hovered && WidgetService.stopwatchElapsedMs > 0 ? Theme.wellInCard : "transparent"
                     border.width: 1
-                    border.color: Theme.pillBorder
+                    border.color: root.ringOutline
 
                     Text {
                         anchors.centerIn: parent
@@ -532,11 +486,11 @@ PopoverPlate {
                 Rectangle {
                     width: (parent.width - 16) * 0.28
                     height: 36
-                    radius: 11
-                    opacity: (WidgetService.stopwatchElapsedMs > 0 || WidgetService.stopwatchLaps.length > 0) ? 1.0 : 0.45
-                    color: swResetHover.hovered ? Theme.pillHover : Theme.pillBg
+                    radius: 18
+                    opacity: (WidgetService.stopwatchElapsedMs > 0 || WidgetService.stopwatchLaps.length > 0) ? 1.0 : 0.42
+                    color: swResetHover.hovered ? Theme.wellInCard : "transparent"
                     border.width: 1
-                    border.color: Theme.pillBorder
+                    border.color: root.ringOutline
 
                     Text {
                         anchors.centerIn: parent
@@ -555,13 +509,11 @@ PopoverPlate {
                 }
             }
 
-            Rectangle {
+            Rectangle { width: parent.width; height: 1; color: root.hairlineCol }
+
+            Item {
                 width: parent.width
-                height: 110
-                radius: 14
-                color: Theme.cardBg
-                border.width: 1
-                border.color: Theme.cardBorder
+                height: Math.max(68, root.bodyAvailH - Math.max(56, Math.round(62 * Math.min(1.3, root.sizeScale))) - 82)
                 clip: true
 
                 Text {
@@ -569,45 +521,41 @@ PopoverPlate {
                     anchors.centerIn: parent
                     text: "点击「计次」可记录多段分时"
                     font.family: Theme.uiFont
-                    font.pixelSize: 11
+                    font.pixelSize: 12
                     color: Theme.textMuted
                 }
 
                 ListView {
                     visible: WidgetService.stopwatchLaps.length > 0
                     anchors.fill: parent
-                    anchors.margins: 8
                     clip: true
-                    spacing: 4
+                    spacing: 2
                     model: WidgetService.stopwatchLaps
 
-                    delegate: Rectangle {
+                    delegate: Item {
                         id: lapRow
                         required property var modelData
                         required property int index
-                        width: ListView.view ? ListView.view.width : 280
-                        height: 24
-                        radius: 6
-                        color: index === 0 ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.12) : "transparent"
+                        width: ListView.view ? ListView.view.width : 316
+                        height: 26
 
                         Text {
                             anchors.left: parent.left
-                            anchors.leftMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
                             text: "计次 #" + (WidgetService.stopwatchLaps.length - lapRow.index)
                             font.family: Theme.uiFont
-                            font.pixelSize: 11
+                            font.pixelSize: 12
                             color: Theme.textMuted
                         }
 
                         Text {
                             anchors.right: parent.right
-                            anchors.rightMargin: 8
                             anchors.verticalCenter: parent.verticalCenter
                             text: WidgetService.formatStopwatch(Number(lapRow.modelData) || 0)
-                            font.family: WidgetService.monoFont
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
+                            font.family: Theme.uiFont
+                            font.features: ({ "tnum": 1 })
+                            font.pixelSize: 13
+                            font.weight: lapRow.index === 0 ? Font.Bold : Font.Medium
                             color: lapRow.index === 0 ? Theme.accent : Theme.text
                         }
                     }

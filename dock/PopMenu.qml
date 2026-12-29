@@ -490,7 +490,6 @@ Item {
                             font.family: Theme.uiFont
                             font.pixelSize: row.header ? 11 : 13
                             font.weight: row.header ? Font.DemiBold : Font.Normal
-                            font.hintingPreference: Font.PreferNoHinting
                             renderType: Text.QtRendering
                         }
 
@@ -514,7 +513,6 @@ Item {
                                 font.family: Theme.uiFont
                                 font.pixelSize: 10
                                 font.weight: Font.Medium
-                                font.hintingPreference: Font.PreferNoHinting
                                 renderType: Text.QtRendering
                             }
                         }

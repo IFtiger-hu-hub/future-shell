@@ -89,10 +89,16 @@ Item {
     }
 
     Component.onDestruction: {
-        if (settling && dockView)
-            dockView.settlingSlots = Math.max(0, dockView.settlingSlots - 1);
-        if (magnifying && dockView)
-            dockView.magnifyingSlots = Math.max(0, dockView.magnifyingSlots - 1);
+        if (dockView) {
+            if (settling)
+                dockView.settlingSlots = Math.max(0, dockView.settlingSlots - 1);
+            if (magnifying)
+                dockView.magnifyingSlots = Math.max(0, dockView.magnifyingSlots - 1);
+            if (dockView.hoverCandidate === root)
+                dockView.hoverCandidate = null;
+            if (dockView.tipIcon === root)
+                dockView.tipIcon = null;
+        }
     }
 
     // Width, fade and scale share one ease so neighbors slide as the icon arrives or leaves.
@@ -837,7 +843,6 @@ Item {
                 font.family: Theme.uiFont
                 font.pixelSize: 10
                 font.weight: Font.Bold
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -995,7 +1000,6 @@ Item {
                 return;
             if (hovered) {
                 root.dockView.tipIcon = root.isManualSep ? null : root;
-                root.dockView.overIcons = true;
             } else if (root.dockView.tipIcon === root) {
                 root.dockView.tipIcon = null;
             }

@@ -33,6 +33,9 @@ singleton Theme 1.0 Theme.qml
 singleton Thumbs 1.0 Thumbs.qml
 singleton TrashBin 1.0 TrashBin.qml
 WidgetHost 1.0 WidgetHost.qml
+WidgetInkTabs 1.0 WidgetInkTabs.qml
+WidgetPinButton 1.0 WidgetPinButton.qml
+WidgetRingGauge 1.0 WidgetRingGauge.qml
 singleton Widgets 1.0 Widgets.qml
 singleton WidgetService 1.0 WidgetService.qml
 singleton StocksService 1.0 StocksService.qml

@@ -3,6 +3,7 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "../shared"
 
 Singleton {
     id: root
@@ -102,30 +103,116 @@ Singleton {
             root.alertsMap = a;
     }
 
-    function addSymbol(raw) {
+    function _normalizeSymbol(raw) {
         const s = String(raw || "").trim();
         if (!s)
-            return;
+            return "";
         const low = s.toLowerCase();
-        if (root.symbols.indexOf(low) < 0 && root.symbols.indexOf(s) < 0) {
+        if (low.startsWith("sh") || low.startsWith("sz") || low.startsWith("bj") || low.startsWith("hk"))
+            return low;
+        if (low.startsWith("us"))
+            return "us" + s.slice(2).toUpperCase();
+        if (/^\d+$/.test(s)) {
+            if (s.length === 5)
+                return "hk" + s;
+            if (s.length === 6)
+                return ((s[0] === "5" || s[0] === "6" || s[0] === "9") ? "sh" : "sz") + s;
+        }
+        if (/^[A-Za-z]+$/.test(s))
+            return "us" + s.toUpperCase();
+        return s;
+    }
+
+    function addSymbol(raw) {
+        const norm = _normalizeSymbol(raw);
+        if (!norm)
+            return;
+        const exists = root.symbols.some(x => _normalizeSymbol(x) === norm);
+        if (!exists) {
             const next = root.symbols.slice();
-            next.push(s);
+            next.push(norm);
             root.symbols = next;
             refresh();
         }
     }
 
     function removeSymbol(sym) {
-        const next = root.symbols.filter(x => x !== sym);
+        const normTarget = _normalizeSymbol(sym);
+        const next = root.symbols.filter(x => x !== sym && _normalizeSymbol(x) !== normTarget);
         if (next.length > 0 && next.length !== root.symbols.length) {
             root.symbols = next;
-            if (root.activeSymbol === sym)
+            if (root.activeSymbol === sym || _normalizeSymbol(root.activeSymbol) === normTarget)
                 root.activeSymbol = next[0];
             refresh();
         }
     }
 
+    function _anyWatchedMarketOpen() {
+        const list = root.symbols || [];
+        if (list.length === 0)
+            return false;
+        let hasCn = false, hasHk = false, hasUs = false;
+        for (let i = 0; i < list.length; i++) {
+            const s = _normalizeSymbol(list[i]).toLowerCase();
+            if (s.startsWith("hk"))
+                hasHk = true;
+            else if (s.startsWith("sh") || s.startsWith("sz") || s.startsWith("bj"))
+                hasCn = true;
+            else
+                hasUs = true;
+        }
+        // Evaluate in Beijing Time (UTC+8) regardless of host local TZ
+        const cst = new Date(Date.now() + 8 * 3600000);
+        const dow = cst.getUTCDay(); // 0 = Sun .. 6 = Sat
+        const mins = cst.getUTCHours() * 60 + cst.getUTCMinutes();
+        if (hasCn && dow >= 1 && dow <= 5) {
+            if ((mins >= 550 && mins <= 700) || (mins >= 775 && mins <= 910))
+                return true;
+        }
+        if (hasHk && dow >= 1 && dow <= 5) {
+            if ((mins >= 550 && mins <= 730) || (mins >= 775 && mins <= 980))
+                return true;
+        }
+        if (hasUs) {
+            if ((dow >= 1 && dow <= 5 && mins >= 1275) || (dow >= 2 && dow <= 6 && mins <= 315))
+                return true;
+        }
+        return false;
+    }
+
+    function _applyQuotePayload(data) {
+        root.loading = false;
+        if (data && Array.isArray(data.items) && data.items.length > 0) {
+            root.items = data.items;
+            root.source = String(data.source || "");
+            root.lastError = "";
+            root.updatedAt = Qt.formatTime(new Date(), "HH:mm:ss");
+            root._recordHistoryAndAlerts(data.items);
+            let found = false;
+            for (let i = 0; i < data.items.length; i++) {
+                if (data.items[i].symbol === root.activeSymbol)
+                    found = true;
+            }
+            if (!found)
+                root.activeSymbol = data.items[0].symbol;
+        } else {
+            root.lastError = String((data && data.error) || "暂无行情");
+        }
+    }
+
+    Connections {
+        target: ShellBridge
+        function onStocksQuoteReceived(payload) {
+            root._applyQuotePayload(payload);
+        }
+    }
+
     function refresh() {
+        if (ShellBridge.helperReady) {
+            root.loading = true;
+            ShellBridge.sendHelperCommand({ cmd: "stocks-fetch", symbols: root.symbols });
+            return;
+        }
         if (fetchProc.running)
             return;
         root.loading = true;
@@ -140,9 +227,12 @@ Singleton {
             refresh();
     }
 
+    // Adaptive cadence: 15s during live trading hours (or before initial quote arrives); 10 min when markets are closed
     Timer {
         id: pollTimer
-        interval: Math.max(5000, root.refreshSec * 1000)
+        interval: ((root.items || []).length === 0 || root._anyWatchedMarketOpen())
+            ? Math.max(5000, root.refreshSec * 1000)
+            : 600000
         running: root.widgetEnabled
         repeat: true
         onTriggered: root.refresh()
@@ -152,26 +242,10 @@ Singleton {
         id: fetchProc
         stdout: StdioCollector {
             onStreamFinished: {
-                root.loading = false;
                 try {
-                    const data = JSON.parse(this.text || "{}");
-                    if (data && Array.isArray(data.items) && data.items.length > 0) {
-                        root.items = data.items;
-                        root.source = String(data.source || "");
-                        root.lastError = "";
-                        root.updatedAt = Qt.formatTime(new Date(), "HH:mm:ss");
-                        root._recordHistoryAndAlerts(data.items);
-                        let found = false;
-                        for (let i = 0; i < data.items.length; i++) {
-                            if (data.items[i].symbol === root.activeSymbol)
-                                found = true;
-                        }
-                        if (!found)
-                            root.activeSymbol = data.items[0].symbol;
-                    } else {
-                        root.lastError = String((data && data.error) || "暂无行情");
-                    }
+                    root._applyQuotePayload(JSON.parse(this.text || "{}"));
                 } catch (e) {
+                    root.loading = false;
                     root.lastError = "解析行情失败";
                 }
             }

@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Effects
 import QtQuick.Shapes
 import Qt5Compat.GraphicalEffects
+import "../tray/theme"
 
 // Dock preferences: a two-pane window with a navigation sidebar and
 // visual pickers for everything that has a shape (theme, edge, silhouette).
@@ -81,8 +82,14 @@ Item {
     }
 
     visible: opened
-    width: Math.min(hostW - 24, 780)
-    height: Math.max(420, Math.min(hostH - 120, 580))
+    readonly property int baseWidth: Math.min(hostW - 24, 780)
+    readonly property int baseHeight: Math.max(420, Math.min(hostH - 120, 580))
+    readonly property int minPopupWidth: 580
+    readonly property int minPopupHeight: 380
+    property real overrideWidth: 0
+    property real overrideHeight: 0
+    width: overrideWidth > 0 ? overrideWidth : baseWidth
+    height: overrideHeight > 0 ? overrideHeight : baseHeight
 
     function go(key) {
         Config.settingsPage = key;
@@ -458,98 +465,63 @@ Item {
         id: appearancePage
         Page {
             Section {
-                title: "主题"
-                description: "程序坞与弹窗共用的材质，纯白与纯黑为纯色无模糊"
+                title: "Material 3 Expressive 主题色"
+                description: "程序坞、托盘与桌面小组件共享统一动态色阶"
                 CardGrid {
                     columns: 4
                     Repeater {
-                        model: [
-                            { key: "glass", label: "玻璃" },
-                            { key: "graphite", label: "石墨" },
-                            { key: "frost", label: "霜白" },
-                            { key: "ink", label: "墨色" },
-                            { key: "accent", label: "点缀" },
-                            { key: "md3", label: "MD3 质感" },
-                            { key: "white", label: "纯白" },
-                            { key: "black", label: "纯黑" }
-                        ]
+                        model: ThemeState.presetSeeds
                         PickCard {
-                            id: themeCard
+                            id: seedCard
                             required property var modelData
                             width: parent ? parent.cellW : 0
-                            label: modelData.label
-                            selected: Config.theme === modelData.key
-                            onClicked: Config.set("theme", modelData.key)
-                            readonly property var sw: panel.swatch(modelData.key)
+                            label: modelData.name
+                            selected: ThemeState.seedHex.toUpperCase() === modelData.hex.toUpperCase()
+                            onClicked: ThemeState.setSetting("seedHex", modelData.hex)
 
                             Rectangle {
                                 anchors.fill: parent
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: Qt.lighter(Theme.accent, 1.35) }
-                                    GradientStop { position: 1.0; color: Qt.darker(Theme.accent, 1.5) }
-                                }
+                                color: Qt.tint(Theme.isLight ? "#FFFFFF" : "#18181D", Qt.rgba(Qt.color(seedCard.modelData.hex).r, Qt.color(seedCard.modelData.hex).g, Qt.color(seedCard.modelData.hex).b, Theme.isLight ? 0.14 : 0.24))
                             }
                             Rectangle {
-                                x: 10
-                                y: 9
-                                width: parent.width * 0.42
-                                height: 5
-                                radius: 2.5
-                                color: Qt.rgba(1, 1, 1, 0.45)
-                            }
-                            Rectangle {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                anchors.bottom: parent.bottom
-                                anchors.bottomMargin: 8
-                                width: parent.width - 18
-                                height: 20
-                                radius: 10
-                                border.width: 1
-                                border.color: themeCard.sw[2]
-                                gradient: Gradient {
-                                    GradientStop { position: 0.0; color: themeCard.sw[0] }
-                                    GradientStop { position: 1.0; color: themeCard.sw[1] }
-                                }
-                                Row {
-                                    anchors.centerIn: parent
-                                    spacing: 4
-                                    Repeater {
-                                        model: ["#ff6b6b", "#feca57", "#48dbfb", "#1dd1a1"]
-                                        Rectangle {
-                                            required property var modelData
-                                            width: 9
-                                            height: 9
-                                            radius: 2.5
-                                            color: modelData
-                                        }
-                                    }
-                                }
+                                anchors.centerIn: parent
+                                width: 28
+                                height: 28
+                                radius: 14
+                                color: seedCard.modelData.hex
                             }
                         }
                     }
-                }
-                SliderRow {
-                    title: "毛玻璃透明度"
-                    subtitle: Theme.solidTheme ? "纯白 / 纯黑主题固定为纯色表面" : "调节程序坞与弹窗的背景不透明度"
-                    valueText: Theme.solidTheme ? "100%" : (Math.round(Config.glassOpacity * 100) + "%")
-                    enabled: !Theme.solidTheme
-                    from: 0.55
-                    to: 1.0
-                    step: 0.05
-                    decimals: 2
-                    value: Config.glassOpacity
-                    onMoved: next => Config.set("glassOpacity", next)
+                    PickCard {
+                        width: parent ? parent.cellW : 0
+                        label: "壁纸取色"
+                        selected: false
+                        onClicked: {
+                            ThemeState.extractSeedFromWallpaper();
+                            Config.toast("已从壁纸提取主题色");
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            color: Theme.m3tertiaryContainer
+                        }
+                        Text {
+                            anchors.centerIn: parent
+                            text: "colorize"
+                            font.family: Theme.symbolFont
+                            font.pixelSize: 22
+                            color: Theme.m3onTertiaryContainer
+                        }
+                    }
                 }
             }
 
             Section {
-                title: "配色"
-                description: "霜白、墨色、纯白、纯黑使用固定明暗，其余主题跟随此处配色"
+                title: "明暗模式"
+                description: "程序坞、托盘与桌面小组件同步切换浅色或深色 M3 Expressive 色阶"
                 CardGrid {
-                    columns: 3
+                    columns: 2
                     Repeater {
                         model: [
-                            { key: "auto", label: "跟随系统", icon: "contrast" },
                             { key: "light", label: "浅色", icon: "sun" },
                             { key: "dark", label: "深色", icon: "moon" }
                         ]
@@ -559,8 +531,11 @@ Item {
                             width: parent ? parent.cellW : 0
                             label: modelData.label
                             icon: modelData.icon
-                            selected: Config.appearance === modelData.key
-                            onClicked: Config.set("appearance", modelData.key)
+                            selected: ThemeState.mode === modelData.key
+                            onClicked: {
+                                ThemeState.setSetting("mode", modelData.key);
+                                Config.set("appearance", modelData.key);
+                            }
 
                             Row {
                                 anchors.fill: parent
@@ -1518,6 +1493,20 @@ Item {
                     Config.toast("已重新扫描小组件");
                 }
 
+                RowBase {
+                    title: "M3 Expressive 小组件商店"
+                    subtitle: "浏览并添加 18+ 桌面自由小组件（时钟、媒体、电量、监控、效率等）"
+                    icon: "box"
+                    Chip {
+                        text: "打开商店"
+                        selected: true
+                        onClicked: {
+                            Config.settingsOpen = false;
+                            ThemeState.openBarPopup("widgetstore", Config.settingsScreen || ThemeState.effectivePrimary);
+                        }
+                    }
+                }
+
                 Item {
                     visible: Widgets.orderedAvailable.length === 0
                     width: parent.width
@@ -1842,7 +1831,6 @@ Item {
         color: Theme.text
         font.family: Theme.uiFont
         font.pixelSize: 13
-        font.hintingPreference: Font.PreferNoHinting
         renderType: Text.QtRendering
     }
 
@@ -1910,7 +1898,6 @@ Item {
                     font.family: Theme.uiFont
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
                 Text {
@@ -1921,7 +1908,6 @@ Item {
                     color: Theme.textMuted
                     font.family: Theme.uiFont
                     font.pixelSize: 12
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
             }
@@ -2037,7 +2023,6 @@ Item {
                 color: Theme.text
                 font.family: Theme.uiFont
                 font.pixelSize: 13
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
             Text {
@@ -2048,7 +2033,6 @@ Item {
                 color: Theme.textMuted
                 font.family: Theme.uiFont
                 font.pixelSize: 12
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -2058,8 +2042,22 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter
-            width: childrenRect.width
-            height: Math.max(24, childrenRect.height)
+            width: {
+                let w = 0;
+                for (let i = 0; i < children.length; i++) {
+                    if (children[i].visible)
+                        w = Math.max(w, children[i].x + children[i].width);
+                }
+                return w;
+            }
+            height: {
+                let h = 24;
+                for (let i = 0; i < children.length; i++) {
+                    if (children[i].visible)
+                        h = Math.max(h, children[i].height);
+                }
+                return h;
+            }
         }
     }
 
@@ -2114,7 +2112,6 @@ Item {
                     font.pixelSize: 12
                     font.weight: Font.Medium
                     font.features: ({ "tnum": 1 })
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
             }
@@ -2167,7 +2164,6 @@ Item {
                 color: Theme.text
                 font.family: Theme.uiFont
                 font.pixelSize: 13
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
             Text {
@@ -2178,7 +2174,6 @@ Item {
                 color: Theme.textMuted
                 font.family: Theme.uiFont
                 font.pixelSize: 12
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -2264,7 +2259,6 @@ Item {
                 font.family: Theme.uiFont
                 font.pixelSize: 13
                 font.weight: rr.checked ? Font.DemiBold : Font.Normal
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
             Text {
@@ -2272,7 +2266,6 @@ Item {
                 color: Theme.textMuted
                 font.family: Theme.uiFont
                 font.pixelSize: 12
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -2391,7 +2384,6 @@ Item {
                 font.family: Theme.uiFont
                 font.pixelSize: 12
                 font.weight: pc.selected ? Font.DemiBold : Font.Normal
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -2442,9 +2434,8 @@ Item {
                 text: ch.text
                 color: ch.selected ? Theme.text : Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.82)
                 font.family: Theme.uiFont
-                font.pixelSize: ch.compact ? 11.5 : 12
+                font.pixelSize: ch.compact ? 11 : 12
                 font.weight: ch.selected ? Font.Medium : Font.Normal
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -2636,7 +2627,6 @@ Item {
                         font.family: Theme.uiFont
                         font.pixelSize: 12
                         font.weight: segCell.active ? Font.DemiBold : Font.Normal
-                        font.hintingPreference: Font.PreferNoHinting
                         renderType: Text.QtRendering
                     }
                     HoverHandler {

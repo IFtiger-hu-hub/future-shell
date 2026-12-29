@@ -83,8 +83,8 @@ Singleton {
         const dv = defaultShapeRadii[shape];
         return dv !== undefined ? dv : 20;
     }
-    // glass 玻璃 · graphite 石墨 · frost 霜白 · ink 墨色 · accent 点缀 · md3 MD3质感 · white 纯白 · black 纯黑
-    property string theme: "glass"
+    // Unified Material 3 Expressive Tonal theme
+    property string theme: "md3"
     // preview 窗口预览 · overview 系统概览
     property string multiWindow: "preview"
     property int previewSize: 100
@@ -93,6 +93,8 @@ Singleton {
     property var widgetOrder: ["Clock", "Weather", "Calendar"]
     // widget id -> grid span units along dock axis (1 = 1x1, 2 = 2x1 default, 3 = 3x1)
     property var widgetSpans: ({})
+    // splitKey -> { w: int, h: int } persisted custom popup panel sizes
+    property var popupSizes: ({})
     // Persisted weather location: { name: string, admin: string, lat: real, lon: real, auto: bool }
     property var weatherCity: ({ name: "", admin: "", lat: 0, lon: 0, auto: true })
     // dot 圆点 · pill 药丸 · line 短线
@@ -170,12 +172,13 @@ Singleton {
             inverted: 18,
             square: 16
         }),
-        theme: "glass",
+        theme: "md3",
         multiWindow: "preview",
         previewSize: 100,
         widgets: ({ Clock: true, Weather: true, Calendar: true }),
         widgetOrder: ["Clock", "Weather", "Calendar"],
         widgetSpans: ({}),
+        popupSizes: ({}),
         weatherCity: ({ name: "", admin: "", lat: 0, lon: 0, auto: true }),
         indicatorStyle: "dot",
         launcherView: "grid",
@@ -196,10 +199,48 @@ Singleton {
         "screenMode", "targetScreen", "enabledScreens", "displayProfiles", "filterByScreen", "filterByDesktop", "filterByActivity",
         "activeClick", "middleClick", "wheelSwitch", "hoverPreview", "hoverFolder", "hoverPreviewDelay", "position", "screenPositions",
         "bottomMargin", "appearance", "shape", "shapeCornerRadii", "theme",
-        "pinsCustom", "pinned", "folders", "widgets", "widgetOrder", "widgetSpans", "weatherCity", "multiWindow", "previewSize",
+        "pinsCustom", "pinned", "folders", "widgets", "widgetOrder", "widgetSpans", "popupSizes", "weatherCity", "multiWindow", "previewSize",
         "indicatorStyle", "launcherView", "folderSort", "folderView", "folderShowHidden", "hiddenApps", "launchStats",
         "experimentalGroups", "appGroups"
     ]
+
+    // ── Persisted Custom Popup Sizes ──
+    function popupSizeFor(key) {
+        if (!key)
+            return null;
+        const map = root.popupSizes || ({});
+        const rec = map[key];
+        if (!rec || typeof rec !== "object")
+            return null;
+        const w = Math.round(Number(rec.w) || 0);
+        const h = Math.round(Number(rec.h) || 0);
+        return (w >= 200 && h >= 180) ? { w: w, h: h } : null;
+    }
+
+    function setPopupSize(key, w, h) {
+        if (!key)
+            return;
+        const nw = Math.round(Number(w) || 0);
+        const nh = Math.round(Number(h) || 0);
+        if (nw < 200 || nh < 180)
+            return;
+        const next = Object.assign({}, root.popupSizes || ({}));
+        next[key] = { w: nw, h: nh };
+        root.popupSizes = next;
+        saveTimer.restart();
+    }
+
+    function resetPopupSize(key) {
+        if (!key)
+            return;
+        const cur = root.popupSizes || ({});
+        if (!cur[key])
+            return;
+        const next = Object.assign({}, cur);
+        delete next[key];
+        root.popupSizes = next;
+        saveTimer.restart();
+    }
 
     // ── App groups ──
     function isGroup(id) {
@@ -977,7 +1018,8 @@ Singleton {
             else if (key === "weatherCity")
                 root[key] = ({ name: "", admin: "", lat: 0, lon: 0, auto: true });
             else if (key === "widgetSpans" || key === "appGroups" || key === "screenPositions"
-                    || key === "screenIconSizes" || key === "screenHideModes" || key === "displayProfiles")
+                    || key === "screenIconSizes" || key === "screenHideModes" || key === "displayProfiles"
+                    || key === "popupSizes")
                 root[key] = ({});
             else if (key === "shapeCornerRadii")
                 root[key] = Object.assign({}, root.defaultShapeRadii);
@@ -1131,7 +1173,7 @@ Singleton {
                         if ((key === "pinned" || key === "folders" || key === "enabledScreens" || key === "hiddenApps" || key === "widgetOrder")
                                 && !Array.isArray(parsed[key]))
                             continue;
-                        if ((key === "launchStats" || key === "widgets" || key === "widgetSpans" || key === "weatherCity" || key === "appGroups" || key === "displayProfiles")
+                        if ((key === "launchStats" || key === "widgets" || key === "widgetSpans" || key === "weatherCity" || key === "appGroups" || key === "displayProfiles" || key === "popupSizes")
                                 && (!parsed[key] || typeof parsed[key] !== "object" || Array.isArray(parsed[key])))
                             continue;
                         if (key === "widgets") {
@@ -1194,6 +1236,8 @@ Singleton {
                             root.shapeCornerRadii = migrated;
                         }
                     }
+                    // Unified M3 Expressive surface system: migrate legacy theme values to "md3"
+                    root.theme = "md3";
                     if (!parsed.hasOwnProperty("hideMode") && parsed.autoHide === true)
                         root.hideMode = "auto";
                     if (!parsed.hasOwnProperty("enabledScreens") && root.targetScreen !== "")

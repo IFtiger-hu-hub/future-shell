@@ -59,17 +59,38 @@ Singleton {
         Config.toast("已复制译文");
     }
 
-    // Read Wayland Primary Selection without polluting the clipboard.
+    // Read Wayland Primary Selection directly from `wl-paste --watch` stdin (avoids spawning a second wl-paste per selection).
+    readonly property string _primaryWatchPy:
+        "import ctypes, os, shutil, signal\n"
+        + "exe = shutil.which('wl-paste')\n"
+        + "if not exe:\n"
+        + "    raise SystemExit(0)\n"
+        + "ctypes.CDLL('libc.so.6').prctl(1, signal.SIGTERM)\n"
+        + "os.execv(exe, [exe, '--primary', '--watch', 'sh', '-c', 'head -c 1200 2>/dev/null; printf \"\\n__FS_END__\\n\"'])\n"
+
     Process {
         id: watchProc
         running: root.watchSelection && Config.widgetOn("Translate")
-        command: ["sh", "-c", "command -v wl-paste >/dev/null 2>&1 && exec wl-paste --primary --watch sh -c 'wl-paste --primary --no-newline 2>/dev/null | head -c 1200; printf \"\\n__FS_END__\\n\"' || true"]
+        command: ["python3", "-c", root._primaryWatchPy]
         property string _buf: ""
+        property bool _seeded: false
+        onRunningChanged: {
+            _buf = "";
+            _seeded = false;
+        }
         stdout: SplitParser {
             onRead: line => {
                 if (line === "__FS_END__") {
                     const txt = watchProc._buf.trim();
                     watchProc._buf = "";
+                    // Absorb the pre-existing Primary Selection snapshot emitted immediately when
+                    // `wl-paste --primary --watch` starts so shell startup/upgrade never pops a stale pill.
+                    if (!watchProc._seeded) {
+                        watchProc._seeded = true;
+                        if (txt.length >= 2)
+                            root.selectionText = txt;
+                        return;
+                    }
                     if (txt.length >= 2 && txt !== root.selectionText) {
                         root.selectionText = txt;
                         root.hasPendingSelection = true;

@@ -20,7 +20,10 @@ Variants {
         readonly property string screenName: screen ? screen.name : "0"
         readonly property bool configSettled: ThemeState.configReady && ThemeState.displayProbeReady && SystemServices.tasksReady
         readonly property string edge: ThemeState.edgeFor(barWin.screenName)
-        onEdgeChanged: edgeAnchorTimer.restart()
+        onEdgeChanged: {
+            edgeAnchorTimer.restart();
+            geometryResyncTimer.restart();
+        }
         Timer {
             id: edgeAnchorTimer
             interval: 60
@@ -32,7 +35,9 @@ Variants {
         readonly property int pad: ThemeState.sc(12)
         readonly property int revealedMargin: isInverted ? 0 : ThemeState.sc(autoHideMode ? 6 : 10)
         readonly property int barThickness: ThemeState.sc(52)
-        readonly property int barStripSpan: barThickness + pad * 2 + 36
+        // Keep cross-axis strip span constant across all uiScale values (0.75..1.35 -> max 141px)
+        // so RenderControl PanelWindow never desyncs QQuickWindow.width from Wayland surface width.
+        readonly property int barStripSpan: Math.max(144, barThickness + pad * 2 + 36)
         readonly property int peek: ThemeState.sc(6)
         readonly property string hideMode: ThemeState.barHideMode
         readonly property bool autoHideMode: hideMode !== "always"
@@ -83,13 +88,18 @@ Variants {
             const sw = screen ? screen.width : 1280;
             const sh = screen ? screen.height : 800;
             const span = barThickness + revealedMargin;
+            const alongItem = isVertical ? plateH : plateW;
+            const alongTotal = isVertical ? sh : sw;
+            const lo = edgeMarginAlong;
+            const hi = Math.max(lo, alongTotal - alongItem - edgeMarginAlong);
+            const alongPos = Math.round(lo + (hi - lo) * activeOffset);
             if (edge === "top")
-                return { x: sx + plate.x, y: sy, w: plate.width, h: span };
+                return { x: sx + alongPos, y: sy, w: Math.round(plateW), h: span };
             if (edge === "left")
-                return { x: sx, y: sy + plate.y, w: span, h: plate.height };
+                return { x: sx, y: sy + alongPos, w: span, h: Math.round(plateH) };
             if (edge === "right")
-                return { x: sx + sw - span, y: sy + plate.y, w: span, h: plate.height };
-            return { x: sx + plate.x, y: sy + sh - span, w: plate.width, h: span };
+                return { x: sx + sw - span, y: sy + alongPos, w: span, h: Math.round(plateH) };
+            return { x: sx + alongPos, y: sy + sh - span, w: Math.round(plateW), h: span };
         }
         readonly property bool overlayAliveHere: !!(ThemeState._alivePopups && ThemeState._alivePopups["overlay:" + screenName])
         readonly property bool popupHold: (ThemeState.activePopup !== ""
@@ -103,6 +113,13 @@ Variants {
                 hideTimer.stop();
                 showTimer.stop();
                 revealed = true;
+            } else if (!wantShow && autoHideMode) {
+                if (ThemeState.barHideDelay <= 0)
+                    revealed = false;
+                else {
+                    hideTimer.interval = ThemeState.barHideDelay;
+                    hideTimer.restart();
+                }
             }
         }
         Timer {
@@ -204,6 +221,48 @@ Variants {
                 }
             }
         }
+
+        property bool _startupMapReady: false
+        property bool _remapping: false
+        property string _lastResyncKey: ""
+
+        Timer {
+            id: startupMapFallbackTimer
+            interval: 600
+            running: !barWin._startupMapReady && !(ThemeState.configReady && ThemeState.displayProbeReady)
+            repeat: false
+            onTriggered: barWin._startupMapReady = true
+        }
+
+        Timer {
+            id: geometryResyncTimer
+            interval: 40
+            repeat: false
+            onTriggered: {
+                if (!barWin.visible || barWin._remapping)
+                    return;
+                const iw = Math.round(barWin.implicitWidth);
+                const ih = Math.round(barWin.implicitHeight);
+                if (iw <= 0 || ih <= 0)
+                    return;
+                const mismatch = Math.abs(barWin.width - iw) > 1 || Math.abs(barWin.height - ih) > 1;
+                if (!mismatch)
+                    return;
+                const key = iw + "x" + ih + "@" + barWin.edge;
+                if (barWin._lastResyncKey === key)
+                    return;
+                barWin._lastResyncKey = key;
+                barWin._remapping = true;
+                Qt.callLater(() => { barWin._remapping = false; });
+            }
+        }
+
+        onImplicitWidthChanged: geometryResyncTimer.restart()
+        onImplicitHeightChanged: geometryResyncTimer.restart()
+
+        // Delay initial Wayland map until tray.json & kscreen-doctor settle so the surface
+        // maps once with exact edge & strip dimensions under RenderControl.
+        visible: !_remapping && ((ThemeState.configReady && ThemeState.displayProbeReady) || _startupMapReady)
 
         // Span full cross-axis (identical to Dock.qml) with mask restricted strictly to tray pill / hotzone.
         anchors {
@@ -352,6 +411,26 @@ Variants {
 
         Connections {
             target: ThemeState
+            function onRequestBarPopup(name, screenName) {
+                if (screenName !== "" && screenName !== barWin.screenName)
+                    return;
+                if (screenName === "" && barWin.screenName !== ThemeState.effectivePrimary)
+                    return;
+                let targetItem = plate;
+                if (name === "desktops") targetItem = desktopsBtn;
+                else if (name === "notifications") targetItem = notifBtn;
+                else if (name === "clipboard") targetItem = clipBtn;
+                else if (name === "quicksettings") targetItem = statusPill;
+                else if (name === "battery") targetItem = batIconBtn;
+                else if (name === "bluetooth") targetItem = btIconBtn;
+                else if (name === "brightness" || name === "brightness-osd") targetItem = brightIconBtn;
+                else if (name === "wifi") targetItem = wifiIconBtn;
+                else if (name === "sound" || name === "sound-osd") targetItem = volIconBtn;
+                else if (name === "settings") targetItem = settingsBtn;
+                else if (name === "widgetstore") targetItem = widgetStoreBtn;
+                else if (name === "launcher") targetItem = appsBtn;
+                ThemeState.togglePopup(name, barWin.screenName, barWin.anchorFor(targetItem));
+            }
             function onActivePopupChanged() {
                 if (ThemeState.activeScreenName === "" || ThemeState.activeScreenName === barWin.screenName)
                     popupSwitchHoldTimer.restart();
@@ -381,6 +460,8 @@ Variants {
                     ThemeState.applyAnchor(barWin.anchorFor(volIconBtn));
                 else if (ThemeState.activePopup === "settings")
                     ThemeState.applyAnchor(barWin.anchorFor(settingsBtn));
+                else if (ThemeState.activePopup === "widgetstore")
+                    ThemeState.applyAnchor(barWin.anchorFor(widgetStoreBtn));
                 else if (ThemeState.activePopup === "launcher")
                     ThemeState.applyAnchor(barWin.anchorFor(appsBtn));
             }
@@ -423,6 +504,8 @@ Variants {
                 ThemeState.applyAnchor(barWin.anchorFor(volIconBtn));
             else if (ThemeState.activePopup === "settings")
                 ThemeState.applyAnchor(barWin.anchorFor(settingsBtn));
+            else if (ThemeState.activePopup === "widgetstore")
+                ThemeState.applyAnchor(barWin.anchorFor(widgetStoreBtn));
             else if (ThemeState.activePopup === "launcher")
                 ThemeState.applyAnchor(barWin.anchorFor(appsBtn));
         }
@@ -552,14 +635,49 @@ Variants {
                 rowSpacing: ThemeState.sc(6)
                 columnSpacing: ThemeState.sc(6)
 
-                // 1. MD3 App Launcher Tonal Button (reuses unified future-dockbar AppLauncher inside PopupOverlay for seamless gliding)
-                BarCircleButton {
+                // 1. M3 Expressive Scalloped App Launcher Button
+                Item {
                     id: appsBtn
-                    iconName: "apps"
-                    iconFill: 1.0
+                    Layout.alignment: Qt.AlignCenter
+                    implicitWidth: ThemeState.sc(38)
+                    implicitHeight: ThemeState.sc(38)
+                    onYChanged: barWin.queueSyncLivePopupAnchor()
+                    onXChanged: barWin.queueSyncLivePopupAnchor()
+
+                    readonly property bool isOpen: ThemeState.activePopup === "launcher"
+
+                    M3ExpressiveShape {
+                        anchors.fill: parent
+                        shapeKind: "scallop8"
+                        lobeDepth: 0.08
+                        fillColor: appsBtn.isOpen ? ThemeState.m3primary : ThemeState.m3primaryContainer
+                    }
+
+                    Md3Icon {
+                        anchors.centerIn: parent
+                        name: "apps"
+                        size: ThemeState.sc(19)
+                        fill: 1.0
+                        color: appsBtn.isOpen ? ThemeState.m3onPrimary : ThemeState.m3onPrimaryContainer
+                    }
+
+                    Md3StateLayer {
+                        radius: width / 2
+                        stateColor: appsBtn.isOpen ? ThemeState.m3onPrimary : ThemeState.m3onPrimaryContainer
+                        onClicked: ThemeState.togglePopup("launcher", barWin.screenName, barWin.anchorFor(appsBtn))
+                    }
+                }
+
+                // 1b. M3 Expressive Widget Store Button
+                BarCircleButton {
+                    id: widgetStoreBtn
+                    onYChanged: barWin.queueSyncLivePopupAnchor()
+                    onXChanged: barWin.queueSyncLivePopupAnchor()
+                    iconName: "widgets"
+                    iconFill: ThemeState.activePopup === "widgetstore" ? 1.0 : 0.0
                     tonal: true
-                    active: ThemeState.activePopup === "launcher"
-                    onClicked: ThemeState.togglePopup("launcher", barWin.screenName, barWin.anchorFor(appsBtn))
+                    active: ThemeState.activePopup === "widgetstore"
+                    onClicked: ThemeState.togglePopup("widgetstore", barWin.screenName, barWin.anchorFor(widgetStoreBtn))
                 }
 
                 // 2. Virtual Desktop Switcher & Overview Button (Left: MD3 Cell-Split Switcher, Wheel: Cycle Desktop, Right/Middle: KWin Overview)

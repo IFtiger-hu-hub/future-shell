@@ -123,82 +123,27 @@ Item {
         anchors.centerIn: parent
         width: root.cardW
         height: root.cardH
-        radius: Math.max(10, Math.round(root.iconUnit * 0.28))
+        radius: root.spanUnits === 1
+            ? Math.max(14, Math.round(root.iconUnit * 0.34))
+            : Math.min(height * 0.5, Math.max(16, Math.round(root.iconUnit * 0.38)))
         clip: true
-        scale: root.pressed ? 0.96 : ((root.hot || root.popupOpenHere) ? 1.028 : 1.0)
-        Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        scale: root.pressed ? 0.95 : ((root.hot || root.popupOpenHere) ? 1.028 : 1.0)
+        Behavior on scale { NumberAnimation { duration: 150; easing.type: Easing.OutCubic } }
 
-        readonly property color restFill: {
-            if (Config.theme === "md3")
-                return Theme.md3Glass
-                    ? Qt.rgba(Theme.m3surfaceHigh.r, Theme.m3surfaceHigh.g, Theme.m3surfaceHigh.b, Theme.md3Light ? 0.62 : 0.68)
-                    : Theme.m3surfaceHigh;
-            if (Config.theme === "white")
-                return "#f3f4f6";
-            if (Config.theme === "black")
-                return "#1a1a1e";
-            if (Config.theme === "accent")
-                return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.14 : 0.22);
-            return Theme.glassLight ? Qt.rgba(1, 1, 1, 0.44) : Qt.rgba(1, 1, 1, 0.085);
-        }
-        readonly property color hoverFill: {
-            if (Config.theme === "md3")
-                return Qt.rgba(Theme.m3secondaryContainer.r, Theme.m3secondaryContainer.g, Theme.m3secondaryContainer.b, Theme.md3Glass ? 0.72 : 0.92);
-            if (Config.theme === "white")
-                return "#eaecf0";
-            if (Config.theme === "black")
-                return "#242429";
-            if (Config.theme === "accent")
-                return Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.22 : 0.30);
-            return Theme.glassLight ? Qt.rgba(1, 1, 1, 0.62) : Qt.rgba(1, 1, 1, 0.13);
-        }
-        readonly property color restBorder: {
-            if (Config.theme === "md3")
-                return Qt.rgba(Theme.m3outlineVariant.r, Theme.m3outlineVariant.g, Theme.m3outlineVariant.b, Theme.md3Glass ? 0.48 : 0.80);
-            if (Config.theme === "white")
-                return Qt.rgba(0, 0, 0, 0.075);
-            if (Config.theme === "black")
-                return Qt.rgba(1, 1, 1, 0.10);
-            if (Config.theme === "accent")
-                return Qt.rgba(1, 1, 1, Theme.glassLight ? 0.38 : 0.16);
-            return Theme.glassLight ? Qt.rgba(1, 1, 1, 0.68) : Qt.rgba(1, 1, 1, 0.14);
-        }
+        // Pure Material 3 Expressive tonal nesting (borderless surfaceLowest/High -> primaryContainer/secondaryContainer)
+        // Child widgets (e.g. Translate selection highlight) can drive `hasCustomBg` + `customBgColor` directly on `tileCard`
+        // so rounded corners stay crisp without unclipped inner Rectangles or extra FBO masks.
+        readonly property color restFill: Theme.isLight ? Theme.m3surfaceLowest : Theme.m3surfaceHigh
+        readonly property color hoverFill: Theme.isLight ? Theme.m3surfaceLow : Theme.m3surfaceHighest
+        readonly property color openFill: Theme.m3primaryContainer
+        readonly property bool childHasCustomBg: !!(loader.item && ("hasCustomBg" in loader.item) && loader.item.hasCustomBg)
+        readonly property color childCustomBg: (childHasCustomBg && ("customBgColor" in loader.item)) ? loader.item.customBgColor : restFill
 
-        color: root.popupOpenHere
-            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.15 : 0.24)
-            : (root.hot ? hoverFill : restFill)
-        border.width: 1
-        border.color: root.popupOpenHere
-            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.48 : 0.58)
-            : (root.hot ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.28 : 0.34) : restBorder)
-        Behavior on color { ColorAnimation { duration: 140 } }
-        Behavior on border.color { ColorAnimation { duration: 140 } }
-
-        // Subtle glass specular top sheen so widgets blend naturally with the dock plate
-        Rectangle {
-            visible: !Theme.solidTheme
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: Math.round(parent.height * 0.48)
-            gradient: Gradient {
-                GradientStop { position: 0.0; color: Theme.glassLight ? Qt.rgba(1, 1, 1, 0.38) : Qt.rgba(1, 1, 1, 0.09) }
-                GradientStop { position: 1.0; color: "transparent" }
-            }
-        }
-
-        // Delicate inner top highlight hairline
-        Rectangle {
-            visible: !Theme.solidTheme
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.leftMargin: Math.round(tileCard.radius * 0.65)
-            anchors.rightMargin: Math.round(tileCard.radius * 0.65)
-            anchors.topMargin: 1
-            height: 1
-            color: Theme.glassLight ? Qt.rgba(1, 1, 1, 0.65) : Qt.rgba(1, 1, 1, 0.15)
-        }
+        color: root.popupOpenHere ? openFill : (childHasCustomBg ? childCustomBg : (root.hot ? hoverFill : restFill))
+        border.width: root.popupOpenHere ? 1.5 : 0
+        border.color: root.popupOpenHere ? Theme.m3primary : "transparent"
+        Behavior on color { ColorAnimation { duration: 150 } }
+        Behavior on border.color { ColorAnimation { duration: 150 } }
 
         Loader {
             id: loader
@@ -221,6 +166,8 @@ Item {
         if ("spanUnits" in it) it.spanUnits = Qt.binding(() => root.spanUnits);
         if ("iconUnit" in it) it.iconUnit = Qt.binding(() => root.iconUnit);
         if ("popupOpen" in it) it.popupOpen = Qt.binding(() => root.popupOpenHere);
+        if ("tileRadius" in it) it.tileRadius = Qt.binding(() => tileCard.radius);
+        if ("tileHovered" in it) it.tileHovered = Qt.binding(() => root.hot);
     }
 
     HoverHandler {
@@ -229,11 +176,8 @@ Item {
         onHoveredChanged: {
             if (!root.dockView)
                 return;
-            if (hovered) {
-                root.dockView.overIcons = true;
-                if (root.dockView.tipIcon)
-                    root.dockView.tipIcon = null;
-            }
+            if (hovered && root.dockView.tipIcon)
+                root.dockView.tipIcon = null;
         }
     }
 
@@ -274,7 +218,11 @@ Item {
             if (mouse.button === Qt.RightButton) {
                 root.dockView.openMenu(root);
             } else if (mouse.button === Qt.LeftButton) {
-                root.dockView.toggleWidgetPopup(root, root.widgetId);
+                if (Widgets.hasPopupFor(root.widgetId)) {
+                    root.dockView.toggleWidgetPopup(root, root.widgetId);
+                } else if (loader.item && typeof loader.item.handlePrimaryClick === "function") {
+                    loader.item.handlePrimaryClick(mouse.x, mouse.y);
+                }
             }
         }
         onCanceled: {

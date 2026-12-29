@@ -8,9 +8,23 @@ PopoverPlate {
     property bool opened: false
     property string newKind: "todo"
 
-    width: 364
-    height: 424
-    radius: 22
+    readonly property int baseWidth: 372
+    readonly property int baseHeight: 438
+    readonly property int minPopupWidth: 310
+    readonly property int minPopupHeight: 310
+    property real overrideWidth: 0
+    property real overrideHeight: 0
+
+    width: overrideWidth > 0 ? overrideWidth : baseWidth
+    height: overrideHeight > 0 ? overrideHeight : baseHeight
+    radius: 26
+
+    readonly property color hairlineCol: Theme.glassLight ? Qt.rgba(0, 0, 0, 0.075) : Qt.rgba(1, 1, 1, 0.09)
+    readonly property color ringOutline: Theme.glassLight ? Qt.rgba(0, 0, 0, 0.13) : Qt.rgba(1, 1, 1, 0.16)
+    readonly property color inkBg: Theme.glassLight ? "#14161A" : "#F5F7FA"
+    readonly property color inkFg: Theme.glassLight ? "#FFFFFF" : "#111317"
+    readonly property int todoTotal: NotesService.pendingTodoCount + NotesService.doneTodoCount
+    readonly property real todoProgress: todoTotal > 0 ? (NotesService.doneTodoCount / todoTotal) : 0
 
     onOpenedChanged: {
         if (opened)
@@ -26,77 +40,70 @@ PopoverPlate {
 
     Item {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.margins: 20
 
-        // 1. Native 32px Top Header
+        // 1. Editorial Top Header: Ink Tabs + Compact Progress Ring + Clear Done
         Item {
             id: headerBar
             width: parent.width
             height: 32
 
-            Rectangle {
+            WidgetInkTabs {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                height: 32
-                width: titleRow.implicitWidth + 20
-                radius: 11
-                color: Theme.pillBg
-                border.width: 1
-                border.color: Theme.pillBorder
-
-                Row {
-                    id: titleRow
-                    anchors.centerIn: parent
-                    spacing: 6
-
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "task_alt"
-                        font.family: Theme.symbolFont
-                        font.pixelSize: 16
-                        color: Theme.accent
-                    }
-                    Text {
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: "随手记"
-                        color: Theme.text
-                        font.family: Theme.uiFont
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        font.hintingPreference: Font.PreferNoHinting
-                        renderType: Text.QtRendering
-                    }
-                    Text {
-                        visible: NotesService.pendingTodoCount > 0
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: NotesService.pendingTodoCount + " 待办"
-                        color: Theme.textMuted
-                        font.family: Theme.uiFont
-                        font.pixelSize: 10
-                    }
-                }
+                tabs: [
+                    { id: "todo", title: "待办", activeDot: NotesService.pendingTodoCount > 0 },
+                    { id: "note", title: "便签", activeDot: false }
+                ]
+                currentIndex: root.newKind === "todo" ? 0 : 1
+                onSelected: (idx, item) => root.newKind = item.id
             }
 
             Row {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                spacing: 8
+
+                Row {
+                    visible: root.todoTotal > 0
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 6
+
+                    Text {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: NotesService.doneTodoCount + "/" + root.todoTotal
+                        color: Theme.textMuted
+                        font.family: Theme.uiFont
+                        font.features: ({ "tnum": 1 })
+                        font.pixelSize: 11
+                        font.weight: Font.DemiBold
+                    }
+
+                    WidgetRingGauge {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 24
+                        height: 24
+                        strokeWidth: 3.5
+                        accentColor: Theme.accent
+                        value: root.todoProgress
+                    }
+                }
 
                 // Clear done button
                 Rectangle {
                     visible: NotesService.doneTodoCount > 0
-                    width: 32
-                    height: 32
-                    radius: 10
-                    color: clearHover.hovered ? Theme.dangerTint : Theme.pillBg
+                    width: 30
+                    height: 30
+                    radius: 15
+                    color: clearHover.hovered ? Theme.dangerTint : "transparent"
                     border.width: 1
-                    border.color: clearHover.hovered ? Theme.dangerBorder : Theme.pillBorder
+                    border.color: clearHover.hovered ? Theme.dangerBorder : root.ringOutline
 
                     Text {
                         anchors.centerIn: parent
                         text: "delete_sweep"
                         font.family: Theme.symbolFont
-                        font.pixelSize: 17
+                        font.pixelSize: 16
                         color: clearHover.hovered ? Theme.danger : Theme.textMuted
                     }
 
@@ -107,77 +114,34 @@ PopoverPlate {
                     }
                 }
 
-                // Segmented toggle: Todo / Note
-                Rectangle {
-                    height: 32
-                    width: 96
-                    radius: 10
-                    color: Theme.pillBg
-                    border.width: 1
-                    border.color: Theme.pillBorder
-
-                    Row {
-                        anchors.fill: parent
-                        anchors.margins: 3
-                        spacing: 2
-
-                        Repeater {
-                            model: [
-                                { id: "todo", label: "待办" },
-                                { id: "note", label: "便签" }
-                            ]
-                            delegate: Rectangle {
-                                required property var modelData
-                                readonly property bool sel: root.newKind === modelData.id
-                                width: (parent.width - 2) * 0.5
-                                height: parent.height
-                                radius: 7
-                                color: sel ? Theme.accent : "transparent"
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: modelData.label
-                                    color: sel ? "#FFFFFF" : Theme.textMuted
-                                    font.family: Theme.uiFont
-                                    font.pixelSize: 11
-                                    font.weight: sel ? Font.DemiBold : Font.Medium
-                                    font.hintingPreference: Font.PreferNoHinting
-                                    renderType: Text.QtRendering
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.newKind = modelData.id
-                                }
-                            }
-                        }
-                    }
+                WidgetPinButton {
+                    dockView: root.dockView
+                    buttonSize: 30
                 }
             }
         }
 
         Column {
             anchors.top: headerBar.bottom
-            anchors.topMargin: 10
+            anchors.topMargin: 14
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            spacing: 10
+            spacing: 12
 
-            // 2. Input bar
+            // 2. Clean Pill Input Bar
             Rectangle {
                 width: parent.width
-                height: 36
-                radius: 11
-                color: Theme.pillBg
-                border.width: 1
-                border.color: entryInput.activeFocus ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.50) : Theme.pillBorder
+                height: 38
+                radius: 19
+                color: Theme.wellInCard
+                border.width: entryInput.activeFocus ? 1.5 : 0
+                border.color: root.inkBg
 
                 TextInput {
                     id: entryInput
                     anchors.left: parent.left
-                    anchors.leftMargin: 12
+                    anchors.leftMargin: 14
                     anchors.right: saveBtn.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
@@ -194,10 +158,10 @@ PopoverPlate {
 
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
-                        text: root.newKind === "todo" ? "新增待办，回车保存（双击条目可编辑）" : "写一条便签，回车保存…"
+                        text: root.newKind === "todo" ? "新增待办，回车保存（双击可编辑）" : "写一条便签，回车保存…"
                         color: Theme.textMuted
                         font.family: Theme.uiFont
-                        font.pixelSize: 11
+                        font.pixelSize: 12
                         visible: entryInput.text === "" && !entryInput.activeFocus
                     }
                 }
@@ -206,18 +170,18 @@ PopoverPlate {
                     id: saveBtn
                     width: 28
                     height: 28
-                    radius: 8
+                    radius: 14
                     anchors.right: parent.right
-                    anchors.rightMargin: 4
+                    anchors.rightMargin: 5
                     anchors.verticalCenter: parent.verticalCenter
-                    color: Theme.accent
+                    color: root.inkBg
 
                     Text {
                         anchors.centerIn: parent
                         text: "add"
                         font.family: Theme.symbolFont
                         font.pixelSize: 17
-                        color: "#FFFFFF"
+                        color: root.inkFg
                     }
 
                     MouseArea {
@@ -233,50 +197,48 @@ PopoverPlate {
                 }
             }
 
-            // 3. Items List
+            Rectangle { width: parent.width; height: 1; color: root.hairlineCol }
+
+            // 3. Airy Hairline-Separated Items List directly on canvas
             ListView {
                 width: parent.width
-                height: Math.max(80, parent.height - 46)
+                height: Math.max(80, parent.height - 62)
                 clip: true
-                spacing: 6
+                spacing: 2
                 model: NotesService.items
 
                 delegate: Rectangle {
                     required property var modelData
                     readonly property bool isTodo: modelData.kind === "todo"
 
-                    width: ListView.view.width
+                    width: ListView.view ? ListView.view.width : 332
                     height: Math.max(44, textWrap.height + 18)
                     radius: 12
                     color: modelData.pinned
-                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.10 : 0.18)
-                        : (rowHover.hovered ? Theme.cardHover : Theme.cardBg)
-                    border.width: 1
-                    border.color: modelData.pinned
-                        ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.34)
-                        : (rowHover.hovered ? Theme.cardHoverBorder : Theme.cardBorder)
+                        ? Theme.wellInCard
+                        : (rowHover.hovered ? Theme.wellInCard : "transparent")
 
                     HoverHandler { id: rowHover }
 
-                    // Vector checkbox / note bullet
+                    // Circular checkbox / note glyph
                     Rectangle {
                         id: checkBox
                         width: 20
                         height: 20
-                        radius: isTodo ? 6 : 10
+                        radius: 10
                         anchors.left: parent.left
-                        anchors.leftMargin: 10
+                        anchors.leftMargin: 8
                         anchors.verticalCenter: parent.verticalCenter
-                        color: (isTodo && modelData.done) ? Theme.accent : "transparent"
+                        color: (isTodo && modelData.done) ? root.inkBg : "transparent"
                         border.width: isTodo ? 1.5 : 0
-                        border.color: (isTodo && modelData.done) ? Theme.accent : Theme.textMuted
+                        border.color: (isTodo && modelData.done) ? root.inkBg : root.ringOutline
 
                         Text {
                             anchors.centerIn: parent
                             text: isTodo ? (modelData.done ? "check" : "") : "notes"
                             font.family: Theme.symbolFont
-                            font.pixelSize: isTodo ? 14 : 15
-                            color: isTodo ? "#FFFFFF" : Theme.textMuted
+                            font.pixelSize: isTodo ? 14 : 16
+                            color: isTodo ? root.inkFg : Theme.textMuted
                         }
 
                         MouseArea {
@@ -305,9 +267,9 @@ PopoverPlate {
                             wrapMode: Text.Wrap
                             color: (isTodo && modelData.done) ? Theme.textMuted : Theme.text
                             font.family: Theme.uiFont
-                            font.pixelSize: 12
+                            font.pixelSize: 13
+                            font.weight: modelData.pinned ? Font.DemiBold : Font.Normal
                             font.strikeout: isTodo && modelData.done
-                            font.hintingPreference: Font.PreferNoHinting
                             renderType: Text.QtRendering
 
                             MouseArea {
@@ -328,7 +290,7 @@ PopoverPlate {
                             color: Theme.text
                             wrapMode: TextEdit.Wrap
                             font.family: Theme.uiFont
-                            font.pixelSize: 12
+                            font.pixelSize: 13
                             onAccepted: {
                                 NotesService.update(modelData.id, text);
                                 textWrap.editing = false;
@@ -348,21 +310,21 @@ PopoverPlate {
                         id: pinBtn
                         width: 26
                         height: 26
-                        radius: 8
+                        radius: 13
                         anchors.right: rmBtn.left
                         anchors.rightMargin: 2
                         anchors.verticalCenter: parent.verticalCenter
                         color: modelData.pinned
-                            ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.16)
-                            : (pinHover.hovered ? Theme.pillHover : "transparent")
-                        opacity: (modelData.pinned || rowHover.hovered || pinHover.hovered) ? 1.0 : 0.35
+                            ? root.inkBg
+                            : (pinHover.hovered ? Theme.wellInCard : "transparent")
+                        opacity: (modelData.pinned || rowHover.hovered || pinHover.hovered) ? 1.0 : 0.25
 
                         Text {
                             anchors.centerIn: parent
                             text: "push_pin"
                             font.family: Theme.symbolFont
-                            font.pixelSize: 15
-                            color: modelData.pinned ? Theme.accent : Theme.textMuted
+                            font.pixelSize: 14
+                            color: modelData.pinned ? root.inkFg : Theme.textMuted
                         }
 
                         HoverHandler { id: pinHover; cursorShape: Qt.PointingHandCursor }
@@ -377,12 +339,12 @@ PopoverPlate {
                         id: rmBtn
                         width: 24
                         height: 24
-                        radius: 8
+                        radius: 12
                         anchors.right: parent.right
-                        anchors.rightMargin: 6
+                        anchors.rightMargin: 4
                         anchors.verticalCenter: parent.verticalCenter
                         color: rmHover.hovered ? Theme.dangerTint : "transparent"
-                        opacity: (rowHover.hovered || rmHover.hovered) ? 1.0 : 0.30
+                        opacity: (rowHover.hovered || rmHover.hovered) ? 1.0 : 0.22
 
                         Text {
                             anchors.centerIn: parent
@@ -411,7 +373,7 @@ PopoverPlate {
                         font.family: Theme.symbolFont
                         font.pixelSize: 28
                         color: Theme.textMuted
-                        opacity: 0.5
+                        opacity: 0.45
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -419,7 +381,7 @@ PopoverPlate {
                         horizontalAlignment: Text.AlignHCenter
                         color: Theme.textMuted
                         font.family: Theme.uiFont
-                        font.pixelSize: 11
+                        font.pixelSize: 12
                     }
                 }
             }

@@ -87,11 +87,59 @@ Item {
     readonly property bool hasCustomSnap: !!(anchorSnapshot && anchorSnapshot.valid && anchorSnapshot.custom)
     readonly property bool alive: open || springRunning || _hasVisualMass
     readonly property Item popupItem: contentLoader.item
+    readonly property Item actualPopupItem: (popupItem && ("source" in popupItem) && popupItem.item) ? popupItem.item : popupItem
+    readonly property bool popupResizable: !!(open && actualPopupItem && ("overrideWidth" in actualPopupItem))
+    readonly property bool resizing: resizeOverlay.resizing
     readonly property string edge: (hasCustomSnap && anchorSnapshot.edge)
         ? anchorSnapshot.edge
         : (edgeOverride !== "" ? edgeOverride : (dockView ? dockView.edge : "bottom"))
     readonly property bool vertical: edge === "left" || edge === "right"
     readonly property bool lightMode: Theme.glassLight
+
+    readonly property real maxPopupW: {
+        const scrW = Math.max(400, width);
+        if (edge === "left")
+            return Math.max(320, Math.floor(scrW - rimCoord - effectiveGap - 16));
+        if (edge === "right")
+            return Math.max(320, Math.floor(rimCoord - effectiveGap - 16));
+        return Math.max(320, scrW - 24);
+    }
+    readonly property real maxPopupH: {
+        const scrH = Math.max(360, height);
+        if (edge === "top")
+            return Math.max(280, Math.floor(scrH - rimCoord - effectiveGap - 16));
+        if (edge === "bottom")
+            return Math.max(280, Math.floor(rimCoord - effectiveGap - 16));
+        return Math.max(280, scrH - 24);
+    }
+
+    function applySavedPopupSize() {
+        const it = root.actualPopupItem;
+        if (!it || !("overrideWidth" in it) || root.resizing)
+            return;
+        const saved = (root.splitKey !== "") ? Config.popupSizeFor(root.splitKey) : null;
+        if (!saved) {
+            it.overrideWidth = 0;
+            it.overrideHeight = 0;
+            return;
+        }
+        const minW = ("minPopupWidth" in it) ? Number(it.minPopupWidth) : 300;
+        const minH = ("minPopupHeight" in it) ? Number(it.minPopupHeight) : 280;
+        it.overrideWidth = Math.max(minW, Math.min(root.maxPopupW, saved.w));
+        it.overrideHeight = Math.max(minH, Math.min(root.maxPopupH, saved.h));
+    }
+
+    onActualPopupItemChanged: Qt.callLater(applySavedPopupSize)
+    onMaxPopupWChanged: if (open && !resizing) Qt.callLater(applySavedPopupSize)
+    onMaxPopupHChanged: if (open && !resizing) Qt.callLater(applySavedPopupSize)
+
+    Connections {
+        target: Config
+        function onPopupSizesChanged() {
+            if (!root.resizing)
+                root.applySavedPopupSize();
+        }
+    }
 
     readonly property real pw: popupItem ? Math.max(80, popupItem.width) : 0
     readonly property real ph: popupItem ? Math.max(60, popupItem.height) : 0
@@ -211,6 +259,11 @@ Item {
     function triggerGlideOrSnap() {
         if (!ready || !open)
             return;
+        if (resizing) {
+            snapDisplayToTargets();
+            syncFromPhysics();
+            return;
+        }
         if (dispAnchorAlong <= 0 || dispCenterAlong <= 0 || dispAcross <= 40 || dispAlong <= 40 || dispCornerRadius <= 0 || dispGap <= 0 || sUnfold < 0.22) {
             snapDisplayToTargets();
             if (!springRunning)
@@ -504,6 +557,7 @@ Item {
     }
 
     onSplitKeyChanged: {
+        Qt.callLater(applySavedPopupSize);
         if (open && splitKey !== "" && splitKey !== lastSplitKey) {
             lastSplitKey = splitKey;
             scheduleTargetSwitch();
@@ -719,6 +773,51 @@ Item {
             sourceComponent: root.contentComponent
             x: (root.positionFromHost || !item) ? 0 : -root.px
             y: (root.positionFromHost || !item) ? 0 : -root.py
+        }
+    }
+
+    PopupResizeOverlay {
+        id: resizeOverlay
+        z: 20
+        active: root.open && root.popupResizable && !root.springRunning && root.sUnfold > 0.85
+        panelX: root.bodyX
+        panelY: root.bodyY
+        panelW: root.bodyW
+        panelH: root.bodyH
+        panelRadius: root.bodyRadius
+        barEdge: root.edge
+        anchorAlong: (root.dispAnchorAlong > 0 && isFinite(root.dispAnchorAlong)) ? root.dispAnchorAlong : root.restAnchorAlong
+        minWidth: (root.actualPopupItem && ("minPopupWidth" in root.actualPopupItem)) ? root.actualPopupItem.minPopupWidth : 300
+        minHeight: (root.actualPopupItem && ("minPopupHeight" in root.actualPopupItem)) ? root.actualPopupItem.minPopupHeight : 280
+        maxWidth: root.maxPopupW
+        maxHeight: root.maxPopupH
+        hasCustomSize: {
+            Config.popupSizes;
+            return root.splitKey !== "" && Config.popupSizeFor(root.splitKey) !== null;
+        }
+        accentColor: Theme.accent
+
+        onResizeUpdated: (nw, nh) => {
+            if (!root.actualPopupItem)
+                return;
+            root.actualPopupItem.overrideWidth = nw;
+            root.actualPopupItem.overrideHeight = nh;
+            root.snapDisplayToTargets();
+            root.syncFromPhysics();
+        }
+        onResizeCommitted: (fw, fh) => {
+            if (root.splitKey !== "")
+                Config.setPopupSize(root.splitKey, fw, fh);
+        }
+        onResizeReset: {
+            if (root.splitKey !== "") {
+                Config.resetPopupSize(root.splitKey);
+                if (root.actualPopupItem) {
+                    root.actualPopupItem.overrideWidth = 0;
+                    root.actualPopupItem.overrideHeight = 0;
+                }
+                Config.toast("已恢复面板默认大小");
+            }
         }
     }
 }

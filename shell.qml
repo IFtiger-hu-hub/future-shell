@@ -8,6 +8,7 @@ import "./dock" as DockMod
 import "./tray/theme"
 import "./tray/services"
 import "./tray/modules"
+import "./widgets" as WidgetsMod
 
 ShellRoot {
     id: shellRoot
@@ -55,6 +56,7 @@ ShellRoot {
     }
 
     Wallpaper {}
+    WidgetsMod.DesktopWidgetsLayer {}
 
     Variants {
         model: DockMod.Screens.activeScreens

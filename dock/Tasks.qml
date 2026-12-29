@@ -45,6 +45,7 @@ Singleton {
     property int actionSyncTicks: 0
     property string signature: ""
     property string _structureSig: ""
+    property string _lastActiveIdentity: ""
     readonly property string shadeScript: {
         const url = Qt.resolvedUrl("../shared/helper/kwin-shade.py").toString();
         return decodeURIComponent(url.replace(/^file:\/\//, ""));
@@ -187,11 +188,27 @@ Singleton {
         return cx >= screen.x && cx < screen.x + screen.width && cy >= screen.y && cy < screen.y + screen.height;
     }
 
+    function isWindowOnCurrentDesktop(w) {
+        if (!w || w.onAllDesktops)
+            return true;
+        const cur = String(desktopInfo.currentDesktop || "");
+        if (!cur)
+            return true;
+        const ds = w.desktops || [];
+        if (ds.length === 0)
+            return true;
+        for (let i = 0; i < ds.length; i++) {
+            if (String(ds[i]) === cur)
+                return true;
+        }
+        return false;
+    }
+
     function hasFullscreenOn(screen) {
         const list = root.windowList || [];
         for (let i = 0; i < list.length; i++) {
             const w = list[i];
-            if (!w.minimized && !w.hidden && w.fullscreen && root.windowOnScreen(w, screen))
+            if (!w.minimized && !w.hidden && w.fullscreen && root.isWindowOnCurrentDesktop(w) && root.windowOnScreen(w, screen))
                 return true;
         }
         return false;
@@ -203,15 +220,17 @@ Singleton {
         if (hideMode === "auto")
             return true;
         const list = root.windowList || [];
+        const anyActive = root.hasAnyActiveWindow();
         for (let i = 0; i < list.length; i++) {
             const w = list[i];
-            if (w.minimized || w.hidden || !root.windowOnScreen(w, screen))
+            if (w.minimized || w.hidden || !root.isWindowOnCurrentDesktop(w) || !root.windowOnScreen(w, screen))
                 continue;
             if (hideMode === "dodge-maximized") {
                 if (w.maximized || w.fullscreen)
                     return true;
             } else if (hideMode === "dodge-active") {
-                if (w.active && (w.maximized || w.fullscreen || root.rectsOverlap(w.geom, dockRect)))
+                const effActive = w.active || (!anyActive && root._lastActiveIdentity !== "" && w.winId === root._lastActiveIdentity);
+                if (effActive && (w.maximized || w.fullscreen || root.rectsOverlap(w.geom, dockRect)))
                     return true;
             } else if (hideMode === "dodge-windows") {
                 if (w.maximized || w.fullscreen || root.rectsOverlap(w.geom, dockRect))
@@ -837,6 +856,11 @@ Singleton {
         function onNamesOfRunningActivitiesChanged() { root.activityRev++; }
     }
 
+    Connections {
+        target: desktopInfo
+        function onCurrentDesktopChanged() { rebuildTimer.restart(); }
+    }
+
     TaskManager.TasksModel {
         id: tasks
         groupMode: TaskManager.TasksModel.GroupApplications
@@ -973,9 +997,25 @@ Singleton {
                     rec.maximized = true;
                 if (wDemand)
                     rec.demanding = true;
-                rec.titles.push(String(tasks.data(idx, Qt.DisplayRole) || ""));
+                const rawDesks = tasks.data(idx, root.roleVirtualDesktops);
+                const desks = [];
+                if (rawDesks && rawDesks.length !== undefined) {
+                    for (let d = 0; d < rawDesks.length; d++)
+                        desks.push(String(rawDesks[d]));
+                } else if (rawDesks !== undefined && rawDesks !== null && String(rawDesks) !== "") {
+                    desks.push(String(rawDesks));
+                }
+                const onAll = tasks.data(idx, root.roleIsOnAllVirtualDesktops) === true;
+                const winTitle = String(tasks.data(idx, Qt.DisplayRole) || "");
+                const handleStr = root.windowHandle(idx);
+                const winId = handleStr !== "" ? handleStr : (id + "#" + i + ":" + childIdx);
+                rec.titles.push(winTitle);
                 const entry = {
                     appKey: id,
+                    winId: winId,
+                    title: winTitle,
+                    desktops: desks,
+                    onAllDesktops: onAll,
                     row: i,
                     child: childIdx,
                     active: wActive,
@@ -989,6 +1029,8 @@ Singleton {
                     geom: geom,
                     screenGeom: screenGeom
                 };
+                if (wActive && !wMin && !wHid)
+                    root._lastActiveIdentity = winId;
                 rec.winEntries.push(entry);
                 winList.push(entry);
             };
@@ -1020,7 +1062,8 @@ Singleton {
                 + (w.keepBelow ? "_" : "")
                 + Math.round(w.geom.x / 8) + "," + Math.round(w.geom.y / 8) + ","
                 + Math.round(w.geom.w / 8) + "," + Math.round(w.geom.h / 8)
-            ).join(";");
+                + ":" + (w.onAllDesktops ? "*" : (w.desktops || []).join(","))
+            ).join(";") + "@" + String(desktopInfo.currentDesktop || "");
             structParts.push(id + ":" + rec.windows);
             parts.push(id + ":" + rec.windows + ":" + rec.active + ":" + rec.minimized + ":" + geomSig + ":" + rec.titles.join("\t"));
         }

@@ -256,10 +256,23 @@ Singleton {
         return t ? ("使用电池 · 剩余约 " + t) : "使用电池";
     }
     readonly property int batteryHealthPercent: {
-        const dev = UPower.displayDevice;
-        if (!dev || !dev.energyCapacity || dev.energyCapacity <= 0)
+        const list = UPower.devices ? UPower.devices.values : [];
+        let raw = 0;
+        for (let i = 0; i < list.length; i++) {
+            const d = list[i];
+            if (d && d.isLaptopBattery && d.healthSupported && d.healthPercentage > 0) {
+                raw = d.healthPercentage;
+                break;
+            }
+        }
+        if (raw <= 0) {
+            const disp = UPower.displayDevice;
+            if (disp && disp.healthSupported && disp.healthPercentage > 0)
+                raw = disp.healthPercentage;
+        }
+        if (raw <= 0 || !isFinite(raw))
             return 0;
-        const pct = Math.round(dev.energyCapacity);
+        const pct = Math.round(raw <= 1.0 ? (raw * 100) : raw);
         return (pct > 0 && pct <= 120) ? pct : 0;
     }
     property real brightness: 0.75
@@ -324,7 +337,7 @@ Singleton {
                 const pct = parseInt(parts[3].replace("%", ""), 10);
                 if (!isNaN(pct)) {
                     root.hasBacklight = true;
-                    root.brightness = Math.max(0.05, Math.min(1.0, pct / 100));
+                    root.brightness = Math.max(0.0, Math.min(1.0, pct / 100));
                 }
             }
         }
@@ -432,7 +445,7 @@ Singleton {
 
     function stepScreenBrightness(screen, delta) {
         const cur = screenBrightnessRatio(screen);
-        const next = Math.max(0.05, Math.min(1.0, Math.round((cur + delta) * 20) / 20));
+        const next = Math.max(0.0, Math.min(1.0, Math.round((cur + delta) * 20) / 20));
         const d = displayForScreen(screen);
         if (d)
             setDisplayBrightness(d.id, next);
@@ -442,7 +455,7 @@ Singleton {
     }
 
     function setDisplayBrightness(displayId, v) {
-        const ratio = Math.max(0.05, Math.min(1.0, v));
+        const ratio = Math.max(0.0, Math.min(1.0, v));
         let maxVal = 10000;
         let isInt = false;
         for (let i = 0; i < root.displayBrightnessList.length; i++) {
@@ -453,7 +466,7 @@ Singleton {
                 break;
             }
         }
-        const targetVal = Math.max(Math.round(maxVal * 0.05), Math.min(maxVal, Math.round(ratio * maxVal)));
+        const targetVal = Math.max(0, Math.min(maxVal, Math.round(ratio * maxVal)));
         const nextRatios = Object.assign({}, root.displayRatios);
         nextRatios[displayId] = ratio;
         root.displayRatios = nextRatios;
@@ -477,7 +490,7 @@ Singleton {
             setDisplayBrightness(internal.id, v);
             return;
         }
-        const pct = Math.max(5, Math.min(100, Math.round(v * 100)));
+        const pct = Math.max(0, Math.min(100, Math.round(v * 100)));
         root.brightness = pct / 100;
         if (!brightSetProc.running) {
             brightSetProc.command = ["brightnessctl", "-q", "set", pct + "%"];
@@ -1172,7 +1185,7 @@ Singleton {
         id: clipDaemonProc
         running: true
         stdinEnabled: true
-        command: ["/usr/bin/python3", ThemeState.rootDir + "/shared/helper/shell-helper.py"]
+        command: ["/usr/bin/python3", "-O", ThemeState.rootDir + "/shared/helper/shell-helper.py"]
         onRunningChanged: ShellBridge.helperReady = running
         Component.onCompleted: ShellBridge.helperReady = running
         stdout: SplitParser {
@@ -1186,6 +1199,14 @@ Singleton {
                         root.clipboardHistory = msg.items;
                     } else if (msg.event === "brightness" && Array.isArray(msg.displays)) {
                         root._applyBrightnessList(msg.displays);
+                    } else if (msg.event === "launcher-badge") {
+                        ShellBridge.launcherBadgeReceived(String(msg.uri || ""), msg.props || ({}));
+                    } else if (msg.event === "sysmon" && msg.data) {
+                        ShellBridge.sysMonitorReceived(msg.data);
+                    } else if (msg.event === "stocks" && msg.data) {
+                        ShellBridge.stocksQuoteReceived(msg.data);
+                    } else if (msg.event === "activity-linking") {
+                        ShellBridge.activityLinkingChanged();
                     } else if (msg.event === "close-popups") {
                         ThemeState.closePopups();
                     } else if (msg.event === "toggle-launcher") {
@@ -1210,6 +1231,14 @@ Singleton {
         }
     }
 
+    Connections {
+        target: ShellBridge
+        function onHelperSendRequested(jsonLine) {
+            if (clipDaemonProc.running && jsonLine)
+                clipDaemonProc.write(jsonLine + "\n");
+        }
+    }
+
     function activateClipboardItem(item) {
         if (!item)
             return;
@@ -1225,19 +1254,60 @@ Singleton {
         activateClipboardItem(itemOrText);
     }
 
+    function togglePinClipboardItem(itemId) {
+        if (itemId && clipDaemonProc.running)
+            clipDaemonProc.write(JSON.stringify({ cmd: "pin", id: String(itemId) }) + "\n");
+    }
+
+    function openClipboardUrl(url) {
+        const u = String(url || "").trim();
+        if (/^https?:\/\//i.test(u))
+            Quickshell.execDetached(["xdg-open", u]);
+    }
+
     function removeClipboardItem(itemId) {
         if (itemId && clipDaemonProc.running)
             clipDaemonProc.write(JSON.stringify({ cmd: "remove", id: String(itemId) }) + "\n");
     }
 
-    function clearClipboardHistory() {
-        root.clipboardHistory = [];
+    function clearClipboardHistory(includePinned) {
+        const all = !!includePinned;
+        root.clipboardHistory = all
+            ? []
+            : (root.clipboardHistory || []).filter(it => it && it.pinned);
         if (clipDaemonProc.running)
-            clipDaemonProc.write(JSON.stringify({ cmd: "clear" }) + "\n");
+            clipDaemonProc.write(JSON.stringify({ cmd: "clear", all: all }) + "\n");
     }
 
-    // ---- MPRIS Media Player ----
-    readonly property var activePlayer: Mpris.players.values.length > 0 ? Mpris.players.values[0] : null
+    // ---- MPRIS Media Player (with multi-player cycling) ----
+    readonly property var mprisPlayers: Mpris.players.values || []
+    property int preferredPlayerIdx: 0
+    property bool _manualPlayerSelected: false
+    readonly property var activePlayer: {
+        const list = root.mprisPlayers;
+        if (!list || list.length === 0)
+            return null;
+        const idx = Math.max(0, Math.min(list.length - 1, root.preferredPlayerIdx));
+        if (root._manualPlayerSelected && list.length > 1 && list[idx])
+            return list[idx];
+        if (list[idx] && list[idx].isPlaying)
+            return list[idx];
+        for (let i = 0; i < list.length; i++) {
+            if (list[i] && list[i].isPlaying)
+                return list[i];
+        }
+        return list[idx] || list[0];
+    }
+
+    function cycleActivePlayer() {
+        const list = root.mprisPlayers;
+        if (!list || list.length <= 1) {
+            root._manualPlayerSelected = false;
+            return;
+        }
+        root.preferredPlayerIdx = (root.preferredPlayerIdx + 1) % list.length;
+        root._manualPlayerSelected = true;
+    }
 
     // ---- App Launcher Helpers ----
     function _iconUrl(name) {
@@ -1314,6 +1384,24 @@ Singleton {
     readonly property int roleIsHidden: TaskManager.AbstractTasksModel.IsHidden
     readonly property int roleVirtualDesktops: TaskManager.AbstractTasksModel.VirtualDesktops
     readonly property int roleIsOnAllVirtualDesktops: TaskManager.AbstractTasksModel.IsOnAllVirtualDesktops
+    readonly property int roleWinIdList: TaskManager.AbstractTasksModel.WinIdList
+
+    function _extractWinId(idx, fallbackKey) {
+        if (idx && idx.valid) {
+            const ids = trayTasksModel.data(idx, root.roleWinIdList);
+            if (ids !== undefined && ids !== null) {
+                if (Array.isArray(ids) || (typeof ids === "object" && typeof ids.length === "number")) {
+                    if (ids.length > 0 && String(ids[0]).trim() !== "")
+                        return String(ids[0]).trim();
+                } else {
+                    const s = String(ids).trim();
+                    if (s !== "" && s !== "undefined")
+                        return s;
+                }
+            }
+        }
+        return String(fallbackKey || "");
+    }
 
     // ---- Virtual Desktops (native Wayland TaskManager.VirtualDesktopInfo + zero-spawn D-Bus control) ----
     TaskManager.VirtualDesktopInfo {
@@ -1495,6 +1583,7 @@ Singleton {
     property int tasksRevision: 0
     property bool tasksReady: false
     property string _winSig: ""
+    property string _lastActiveIdentity: ""
 
     function _toBox(r) {
         if (!r || r.width === undefined || r.height === undefined)
@@ -1562,6 +1651,7 @@ Singleton {
             return true;
         const list = root.windowList || [];
         const curDesk = root.currentDesktopId;
+        const anyActive = root.hasAnyActiveWindow();
         for (let i = 0; i < list.length; i++) {
             const w = list[i];
             if (w.minimized || w.hidden || !isWindowOnDesktop(w, curDesk) || !_windowOnScreen(w, screen))
@@ -1570,7 +1660,8 @@ Singleton {
                 if (w.maximized || w.fullscreen)
                     return true;
             } else if (hideMode === "dodge-active") {
-                if (w.active && (w.maximized || w.fullscreen || _rectsOverlap(w.geom, barRect)))
+                const effActive = w.active || (!anyActive && root._lastActiveIdentity !== "" && w.winId === root._lastActiveIdentity);
+                if (effActive && (w.maximized || w.fullscreen || _rectsOverlap(w.geom, barRect)))
                     return true;
             } else if (hideMode === "dodge-windows") {
                 if (w.maximized || w.fullscreen || _rectsOverlap(w.geom, barRect))
@@ -1604,8 +1695,10 @@ Singleton {
                     || lowId === "future-dockbar")
                 return;
             const title = String(trayTasksModel.data(idx, 0) || appName || appId || "窗口");
+            const winId = _extractWinId(idx, appId + "#" + keyStr);
             const entry = {
                 key: keyStr,
+                winId: winId,
                 title: title,
                 appName: appName || title,
                 appId: appId,
@@ -1620,6 +1713,8 @@ Singleton {
                 screenGeom: _toBox(trayTasksModel.data(idx, root.roleScreenGeometry))
             };
             out.push(entry);
+            if (entry.active && !entry.minimized && !entry.hidden)
+                root._lastActiveIdentity = winId;
             sigs.push(
                 keyStr + ":" + desks.join(",") + (onAll ? "*" : "")
                 + (entry.active ? "a" : "") + (entry.minimized ? "m" : "v")

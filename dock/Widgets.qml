@@ -11,12 +11,18 @@ Singleton {
     id: root
 
     property var available: [
-        { id: "Clock",     title: "时间",   defaultSpan: 2, minSpan: 1, priority: 90, popup: "ClockPopup.qml",     desc: "实时时钟 · 世界时间 · 倒计时与秒表" },
-        { id: "Weather",   title: "天气",   defaultSpan: 2, minSpan: 1, priority: 60, popup: "WeatherPopup.qml",   desc: "实时天气 · 逐时与 7 日预报 · 城市搜索" },
-        { id: "Calendar",  title: "日历",   defaultSpan: 2, minSpan: 1, priority: 50, popup: "CalendarPopup.qml",  desc: "公历与农历节气 · 交互式月历面板" },
-        { id: "Stocks",    title: "盯盘",   defaultSpan: 2, minSpan: 1, priority: 45, popup: "StocksPopup.qml",    desc: "A股/港股/美股混合自选 · 低调模式 · 腾讯/新浪双源回退" },
-        { id: "Notes",     title: "随手记", defaultSpan: 2, minSpan: 1, priority: 70, popup: "NotesPopup.qml",     desc: "便签与待办合一 · 置顶到胶囊 · SQLite 本地保存" },
-        { id: "Translate", title: "翻译",   defaultSpan: 1, minSpan: 1, priority: 40, popup: "TranslatePopup.qml", desc: "划词取词监听（不污染剪贴板）· 点击才发请求翻译" }
+        { id: "Clock",         title: "时间",     defaultSpan: 2, minSpan: 1, priority: 90, popup: "ClockPopup.qml",     desc: "实时时钟 · 世界时间 · 倒计时与秒表" },
+        { id: "Weather",       title: "天气",     defaultSpan: 2, minSpan: 1, priority: 60, popup: "WeatherPopup.qml",   desc: "实时天气 · 逐时与 7 日预报 · 城市搜索" },
+        { id: "Calendar",      title: "日历",     defaultSpan: 2, minSpan: 1, priority: 50, popup: "CalendarPopup.qml",  desc: "公历与农历节气 · 交互式月历面板" },
+        { id: "Media",         title: "媒体播放", defaultSpan: 2, minSpan: 1, priority: 80, popup: "",                   desc: "M3 波浪音乐胶囊 · MPRIS 播放控制" },
+        { id: "Battery",       title: "分段电量", defaultSpan: 2, minSpan: 1, priority: 75, popup: "",                   desc: "M3 分段胶囊电量条 · 充电状态" },
+        { id: "SystemMonitor", title: "系统监控", defaultSpan: 2, minSpan: 1, priority: 55, popup: "",                   desc: "CPU 负载 · 温度 · 内存实时监测" },
+        { id: "QuickToggles",  title: "快捷开关", defaultSpan: 2, minSpan: 1, priority: 65, popup: "",                   desc: "深色模式 · 勿扰 · 护眼夜览一键切换" },
+        { id: "Water",         title: "喝水打卡", defaultSpan: 2, minSpan: 1, priority: 48, popup: "",                   desc: "点击 +250 ml · 与桌面喝水卡实时同步" },
+        { id: "Focus",         title: "番茄专注", defaultSpan: 2, minSpan: 1, priority: 68, popup: "ClockPopup.qml",     desc: "波浪倒计时进度 · 联动时钟专注模式" },
+        { id: "Stocks",        title: "盯盘",     defaultSpan: 2, minSpan: 1, priority: 45, popup: "StocksPopup.qml",    desc: "A股/港股/美股混合自选 · 低调模式 · 腾讯/新浪双源回退" },
+        { id: "Notes",         title: "随手记",   defaultSpan: 2, minSpan: 1, priority: 70, popup: "NotesPopup.qml",     desc: "便签与待办合一 · 置顶到胶囊 · SQLite 本地保存" },
+        { id: "Translate",     title: "翻译",     defaultSpan: 1, minSpan: 1, priority: 40, popup: "TranslatePopup.qml", desc: "划词取词监听（不污染剪贴板）· 点击才发请求翻译" }
     ]
 
     readonly property string dir: {
@@ -236,9 +242,10 @@ Singleton {
         + "ctypes.CDLL('libc.so.6').prctl(1, signal.SIGTERM)\n"
         + "os.execv(exe, [exe, '-m', '-e', 'create,delete,move,close_write', sys.argv[1]])\n"
 
+    // Only spawn inotifywait for live hot-reload when running from a writable dev checkout (not read-only /usr/share)
     Process {
         id: dirWatch
-        running: true
+        running: !root.dir.startsWith("/usr/")
         command: ["python3", "-c", root.pdeathWatch, root.dir]
         stdout: SplitParser {
             onRead: rescanTimer.restart()

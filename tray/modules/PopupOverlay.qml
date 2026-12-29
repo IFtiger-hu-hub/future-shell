@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Wayland
 import "../theme"
 import "../components"
+import "../../widgets" as WidgetsMod
 
 Variants {
     model: Quickshell.screens
@@ -64,9 +65,9 @@ Variants {
 
         readonly property rect inputBounds: {
             if (overlayWin.interactivePopupOpen && overlayWin.width > 1 && overlayWin.height > 1) {
-                const e = ThemeState.anchorEdge || ThemeState.edgeFor(overlayWin.screenName);
-                const rim = ThemeState.anchorRimCoord;
-                if (rim > 0) {
+                const e = splitHost.edge || ThemeState.edgeFor(overlayWin.screenName);
+                const rim = splitHost.rimCoord;
+                if (rim > 0 && isFinite(rim)) {
                     if (e === "bottom")
                         return Qt.rect(0, 0, overlayWin.width, Math.max(1, Math.floor(rim)));
                     if (e === "top") {
@@ -144,12 +145,15 @@ Variants {
 
         Timer {
             id: idleUnloadTimer
-            interval: overlayWin.warmCachePopup ? 30000 : 400
+            interval: overlayWin.warmCachePopup ? 15000 : 350
             repeat: false
             onTriggered: {
                 if (!overlayWin.isOpen && !splitHost.alive) {
+                    const wasHeavy = !overlayWin.warmCachePopup;
                     overlayWin.keepAlive = false;
                     overlayWin.latchedPopup = "";
+                    if (wasHeavy)
+                        Qt.callLater(() => gc());
                 }
             }
         }
@@ -187,10 +191,13 @@ Variants {
             enabled: visible
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onPressed: mouse => {
+                if (splitHost.resizing)
+                    return;
                 const vb = splitHost.visualBounds;
+                const pad = splitHost.resizable ? 10 : 0;
                 const inPopup = vb.width > 0 && vb.height > 0
-                    && mouse.x >= vb.x && mouse.x <= (vb.x + vb.width)
-                    && mouse.y >= vb.y && mouse.y <= (vb.y + vb.height);
+                    && mouse.x >= (vb.x - pad) && mouse.x <= (vb.x + vb.width + pad)
+                    && mouse.y >= (vb.y - pad) && mouse.y <= (vb.y + vb.height + pad);
                 if (inPopup)
                     return;
                 ThemeState.closePopups();
@@ -202,6 +209,8 @@ Variants {
             z: 1
             anchors.fill: parent
             open: overlayWin.isOpen
+            popupKey: overlayWin.effectivePopup !== "" ? ("tray:" + overlayWin.effectivePopup) : ""
+            resizable: overlayWin.interactivePopupOpen && overlayWin.effectivePopup !== "traymenu"
             cornerRadius: contentLoader.item ? contentLoader.item.preferredCornerRadius : overlayWin._lastRadius
             edgeOffset: contentLoader.item ? contentLoader.item.preferredEdgeOffset : overlayWin._lastEdgeOffset
             panelWidth: contentLoader.item ? contentLoader.item.preferredWidth : overlayWin._lastW
@@ -253,6 +262,7 @@ Variants {
                         case "clipboard": return clipboardComp;
                         case "desktops": return desktopsComp;
                         case "settings": return settingsComp;
+                        case "widgetstore": return widgetStoreComp;
                         case "traymenu": return trayMenuComp;
                         case "launcher": return launcherComp;
                         default: return null;
@@ -400,6 +410,16 @@ Variants {
                 screen: overlayWin.screen
                 screenName: overlayWin.screenName
                 isOpen: overlayWin.isOpen && ThemeState.activePopup === "settings"
+                hostSettled: splitHost.settled
+            }
+        }
+
+        Component {
+            id: widgetStoreComp
+            WidgetsMod.WidgetStorePopup {
+                screen: overlayWin.screen
+                screenName: overlayWin.screenName
+                isOpen: overlayWin.isOpen && ThemeState.activePopup === "widgetstore"
                 hostSettled: splitHost.settled
             }
         }

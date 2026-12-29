@@ -7,9 +7,22 @@ PopoverPlate {
     property bool opened: false
     property bool searchMode: false
 
-    width: 372
-    height: 424
-    radius: 22
+    readonly property int baseWidth: 376
+    readonly property int baseHeight: 452
+    readonly property int minPopupWidth: 326
+    readonly property int minPopupHeight: 376
+    property real overrideWidth: 0
+    property real overrideHeight: 0
+
+    width: overrideWidth > 0 ? overrideWidth : baseWidth
+    height: overrideHeight > 0 ? overrideHeight : baseHeight
+    radius: 26
+
+    readonly property color hairlineCol: Theme.glassLight ? Qt.rgba(0, 0, 0, 0.075) : Qt.rgba(1, 1, 1, 0.09)
+    readonly property color ringOutline: Theme.glassLight ? Qt.rgba(0, 0, 0, 0.12) : Qt.rgba(1, 1, 1, 0.16)
+    readonly property color weatherAccent: Theme.glassLight ? "#0284C7" : "#38BDF8"
+    readonly property color inkBg: Theme.glassLight ? "#14161A" : "#F5F7FA"
+    readonly property color inkFg: Theme.glassLight ? "#FFFFFF" : "#111317"
 
     onOpenedChanged: {
         if (opened) {
@@ -54,26 +67,27 @@ PopoverPlate {
 
     Item {
         anchors.fill: parent
-        anchors.margins: 16
+        anchors.margins: 20
 
-        // ─────────────── Top Header: Location Pill & Refresh ───────────────
+        // ─────────────── Top Header: City Selector & Circular Outline Refresh ───────────────
         Item {
             id: headerBar
             width: parent.width
-            height: 32
+            height: 30
 
             Rectangle {
                 id: locPill
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                height: 32
-                width: Math.min(parent.width - 82, locRow.implicitWidth + 20)
-                radius: 11
+                height: 30
+                readonly property real maxPillW: Math.max(88, headerBar.width - rightHeaderRow.width - 10)
+                width: Math.min(maxPillW, locRow.implicitWidth + 18)
+                radius: 15
                 color: root.searchMode
-                    ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.16 : 0.24)
-                    : (locHover.hovered ? Theme.pillHover : Theme.pillBg)
-                border.width: 1
-                border.color: root.searchMode ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45) : Theme.pillBorder
+                    ? root.inkBg
+                    : (locHover.hovered ? Theme.wellInCard : "transparent")
+                border.width: root.searchMode ? 0 : 1
+                border.color: root.ringOutline
 
                 Row {
                     id: locRow
@@ -84,33 +98,33 @@ PopoverPlate {
                         anchors.verticalCenter: parent.verticalCenter
                         text: WidgetService.isAutoLocation ? "my_location" : "location_on"
                         font.family: Theme.symbolFont
-                        font.pixelSize: 15
-                        color: Theme.accent
+                        font.pixelSize: 14
+                        color: root.searchMode ? root.inkFg : root.weatherAccent
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: WidgetService.cityName
+                        width: Math.min(implicitWidth, Math.max(40, locPill.maxPillW - (WidgetService.isAutoLocation ? 88 : 62)))
                         font.family: Theme.uiFont
                         font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        color: Theme.text
+                        font.weight: Font.Bold
+                        color: root.searchMode ? root.inkFg : Theme.text
                         elide: Text.ElideRight
                     }
                     Text {
-                        visible: WidgetService.adminName !== "" || WidgetService.isAutoLocation
+                        visible: WidgetService.isAutoLocation
                         anchors.verticalCenter: parent.verticalCenter
-                        text: WidgetService.isAutoLocation ? "自动" : WidgetService.adminName
+                        text: "自动"
                         font.family: Theme.uiFont
                         font.pixelSize: 10
-                        color: Theme.textMuted
-                        elide: Text.ElideRight
+                        color: root.searchMode ? Qt.rgba(root.inkFg.r, root.inkFg.g, root.inkFg.b, 0.72) : Theme.textMuted
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.searchMode ? "expand_less" : "expand_more"
                         font.family: Theme.symbolFont
-                        font.pixelSize: 16
-                        color: Theme.textMuted
+                        font.pixelSize: 15
+                        color: root.searchMode ? root.inkFg : Theme.textMuted
                     }
                 }
 
@@ -126,33 +140,35 @@ PopoverPlate {
             }
 
             Row {
+                id: rightHeaderRow
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                spacing: 8
 
                 Text {
                     visible: WidgetService.updatedAtText !== "" && !WidgetService.weatherLoading
                     anchors.verticalCenter: parent.verticalCenter
                     text: WidgetService.updatedAtText
-                    font.family: WidgetService.monoFont
-                    font.pixelSize: 10
+                    font.family: Theme.uiFont
+                    font.features: ({ "tnum": 1 })
+                    font.pixelSize: 11
                     color: Theme.textMuted
                 }
 
                 Rectangle {
-                    width: 32
-                    height: 32
-                    radius: 10
-                    color: refreshHover.hovered ? Theme.pillHover : Theme.pillBg
+                    width: 30
+                    height: 30
+                    radius: 15
+                    color: refreshHover.hovered ? Theme.wellInCard : "transparent"
                     border.width: 1
-                    border.color: Theme.pillBorder
+                    border.color: root.ringOutline
 
                     Text {
                         anchors.centerIn: parent
                         text: "refresh"
                         font.family: Theme.symbolFont
-                        font.pixelSize: 17
-                        color: WidgetService.weatherLoading ? Theme.accent : Theme.text
+                        font.pixelSize: 16
+                        color: WidgetService.weatherLoading ? root.weatherAccent : Theme.text
                         opacity: WidgetService.weatherLoading ? 0.55 : 1.0
                     }
 
@@ -162,308 +178,259 @@ PopoverPlate {
                         onClicked: WidgetService.refreshWeather()
                     }
                 }
+
+                WidgetPinButton {
+                    dockView: root.dockView
+                    buttonSize: 30
+                }
             }
         }
 
-        // ─────────────── Main Weather Content ───────────────
+        // ─────────────── Main Unified Editorial Weather Canvas ───────────────
         Column {
             visible: !root.searchMode
             anchors.top: headerBar.bottom
-            anchors.topMargin: 10
+            anchors.topMargin: 16
             anchors.left: parent.left
             anchors.right: parent.right
-            spacing: 10
+            spacing: 14
 
-            // Hero Current Weather Card
-            Rectangle {
+            // Asymmetric 2-Zone Hero: Massive Temperature & Meta (Left) + Humidity Ring Gauge (Right)
+            Item {
                 width: parent.width
-                height: 108
-                radius: 16
-                color: Theme.cardBg
-                border.width: 1
-                border.color: Theme.cardBorder
+                height: 92
 
                 Column {
-                    anchors.fill: parent
-                    anchors.margins: 12
-                    spacing: 8
-
-                    Item {
-                        width: parent.width
-                        height: 52
-
-                        Row {
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 10
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: WidgetService.currentMeta.icon
-                                font.family: Theme.symbolFont
-                                font.pixelSize: 40
-                                color: WidgetService.currentMeta.tint
-                            }
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: WidgetService.weatherReady ? (WidgetService.currentTemp + "°") : "--°"
-                                font.family: WidgetService.monoFont
-                                font.pixelSize: 36
-                                font.weight: Font.Bold
-                                color: Theme.text
-                            }
-                        }
-
-                        Column {
-                            anchors.right: parent.right
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 3
-
-                            Text {
-                                anchors.right: parent.right
-                                text: WidgetService.weatherReady
-                                    ? WidgetService.currentMeta.label
-                                    : (WidgetService.weatherLoading ? "正在更新天气..." : (WidgetService.weatherError || "暂无数据"))
-                                font.family: Theme.uiFont
-                                font.pixelSize: 14
-                                font.weight: Font.DemiBold
-                                color: Theme.text
-                            }
-
-                            Text {
-                                anchors.right: parent.right
-                                text: WidgetService.weatherReady
-                                    ? ("最高 " + WidgetService.todayMax + "° · 最低 " + WidgetService.todayMin + "°")
-                                    : "Open-Meteo 实时气象"
-                                font.family: Theme.uiFont
-                                font.pixelSize: 11
-                                color: Theme.textMuted
-                            }
-                        }
-                    }
-
-                    // 3 Metric Chips: Apparent / Humidity / Wind
-                    Row {
-                        width: parent.width
-                        spacing: 6
-
-                        Repeater {
-                            model: [
-                                { icon: "thermostat", label: "体感 " + (WidgetService.weatherReady ? (WidgetService.apparentTemp + "°") : "--") },
-                                { icon: "water_drop", label: "湿度 " + (WidgetService.weatherReady ? (WidgetService.humidity + "%") : "--") },
-                                { icon: "air", label: "风速 " + (WidgetService.weatherReady ? (WidgetService.windSpeed + "km/h") : "--") }
-                            ]
-
-                            Rectangle {
-                                required property var modelData
-                                width: (parent.width - 12) / 3
-                                height: 24
-                                radius: 7
-                                color: Theme.pillBg
-
-                                Row {
-                                    anchors.centerIn: parent
-                                    spacing: 4
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: modelData.icon
-                                        font.family: Theme.symbolFont
-                                        font.pixelSize: 13
-                                        color: Theme.accent
-                                    }
-                                    Text {
-                                        anchors.verticalCenter: parent.verticalCenter
-                                        text: modelData.label
-                                        font.family: Theme.uiFont
-                                        font.pixelSize: 11
-                                        font.weight: Font.Medium
-                                        color: Theme.text
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Hourly Forecast Strip
-            Rectangle {
-                width: parent.width
-                height: 78
-                radius: 14
-                color: Theme.cardBg
-                border.width: 1
-                border.color: Theme.cardBorder
-
-                ListView {
-                    anchors.fill: parent
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
-                    anchors.topMargin: 6
-                    anchors.bottomMargin: 6
-                    orientation: ListView.Horizontal
+                    anchors.left: parent.left
+                    anchors.verticalCenter: parent.verticalCenter
                     spacing: 4
-                    clip: true
-                    model: WidgetService.hourlyList
 
-                    delegate: Item {
-                        required property var modelData
-                        readonly property var hMeta: WidgetService.weatherMeta(modelData.code, modelData.is_day !== 0)
-                        width: 48
-                        height: 66
+                    Row {
+                        spacing: 8
 
-                        Column {
-                            anchors.centerIn: parent
-                            spacing: 3
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: WidgetService.weatherReady ? (Math.round(WidgetService.currentTemp) + "°") : "--°"
+                            font.family: Theme.uiFont
+                            font.features: ({ "tnum": 1 })
+                            font.pixelSize: 42
+                            font.weight: Font.Bold
+                            lineHeight: 0.92
+                            color: Theme.text
+                            renderType: Text.QtRendering
+                        }
 
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.time || ""
-                                font.family: Theme.uiFont
-                                font.pixelSize: 10
-                                color: modelData.time === "现在" ? Theme.accent : Theme.textMuted
-                                font.weight: modelData.time === "现在" ? Font.DemiBold : Font.Normal
-                            }
-
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: hMeta.icon
-                                font.family: Theme.symbolFont
-                                font.pixelSize: 19
-                                color: hMeta.tint
-                            }
-
-                            Text {
-                                anchors.horizontalCenter: parent.horizontalCenter
-                                text: modelData.temp + "°"
-                                font.family: WidgetService.monoFont
-                                font.pixelSize: 12
-                                font.weight: Font.DemiBold
-                                color: Theme.text
-                            }
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: WidgetService.currentMeta.icon
+                            font.family: Theme.symbolFont
+                            font.pixelSize: 30
+                            font.variableAxes: ({ "FILL": 1.0, "wght": 500, "GRAD": 0, "opsz": 24 })
+                            color: WidgetService.currentMeta.tint
+                            renderType: Text.QtRendering
                         }
                     }
+
+                    Text {
+                        text: WidgetService.weatherReady
+                            ? (WidgetService.currentMeta.label + " · 最高 " + Math.round(WidgetService.todayMax) + "° 最低 " + Math.round(WidgetService.todayMin) + "°")
+                            : (WidgetService.weatherLoading ? "正在更新天气..." : (WidgetService.weatherError || "暂无数据"))
+                        font.family: Theme.uiFont
+                        font.features: ({ "tnum": 1 })
+                        font.pixelSize: 13
+                        font.weight: Font.DemiBold
+                        color: Theme.text
+                        renderType: Text.QtRendering
+                    }
+
+                    Text {
+                        text: WidgetService.weatherReady
+                            ? ("体感 " + Math.round(WidgetService.apparentTemp) + "°  ·  风速 " + Math.round(WidgetService.windSpeed) + " km/h")
+                            : "Open-Meteo 实时气象"
+                        font.family: Theme.uiFont
+                        font.features: ({ "tnum": 1 })
+                        font.pixelSize: 11
+                        color: Theme.textMuted
+                        renderType: Text.QtRendering
+                    }
+                }
+
+                WidgetRingGauge {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 82
+                    height: 82
+                    strokeWidth: 7
+                    accentColor: root.weatherAccent
+                    value: WidgetService.weatherReady ? (WidgetService.humidity / 100.0) : 0
+                    centerText: WidgetService.weatherReady ? (WidgetService.humidity + "%") : "--"
+                    centerSubText: "湿度"
+                    centerPixelSize: 18
+                    subPixelSize: 10
                 }
             }
 
-            // 7-Day Forecast Card
-            Rectangle {
+            Rectangle { width: parent.width; height: 1; color: root.hairlineCol }
+
+            // Hourly Forecast Strip directly on canvas (no nested box)
+            ListView {
                 width: parent.width
-                height: 154
-                radius: 14
-                color: Theme.cardBg
-                border.width: 1
-                border.color: Theme.cardBorder
+                height: 68
+                orientation: ListView.Horizontal
+                spacing: 4
                 clip: true
+                model: WidgetService.hourlyList
 
-                ListView {
-                    anchors.fill: parent
-                    anchors.leftMargin: 12
-                    anchors.rightMargin: 12
-                    anchors.topMargin: 6
-                    anchors.bottomMargin: 6
-                    spacing: 2
-                    clip: true
-                    model: WidgetService.dailyList
+                delegate: Item {
+                    required property var modelData
+                    readonly property var hMeta: WidgetService.weatherMeta(modelData.code, modelData.is_day !== 0)
+                    width: 52
+                    height: 68
 
-                    delegate: Item {
-                        required property var modelData
-                        readonly property var dMeta: WidgetService.weatherMeta(modelData.code, true)
-                        width: ListView.view ? ListView.view.width : 316
-                        height: 20
+                    Column {
+                        anchors.centerIn: parent
+                        spacing: 4
 
                         Text {
-                            anchors.left: parent.left
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 36
-                            text: modelData.label || ""
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: modelData.time || ""
                             font.family: Theme.uiFont
-                            font.pixelSize: 12
-                            font.weight: modelData.label === "今天" ? Font.DemiBold : Font.Normal
-                            color: modelData.label === "今天" ? Theme.accent : Theme.text
-                        }
-
-                        Text {
-                            x: 38
-                            anchors.verticalCenter: parent.verticalCenter
-                            width: 34
-                            text: modelData.date || ""
-                            font.family: WidgetService.monoFont
-                            font.pixelSize: 10
-                            color: Theme.textMuted
-                        }
-
-                        Row {
-                            x: 78
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: 3
-
-                            Text {
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: dMeta.icon
-                                font.family: Theme.symbolFont
-                                font.pixelSize: 15
-                                color: dMeta.tint
-                            }
-                            Text {
-                                visible: (Number(modelData.pop) || 0) >= 15
-                                anchors.verticalCenter: parent.verticalCenter
-                                text: modelData.pop + "%"
-                                font.family: WidgetService.monoFont
-                                font.pixelSize: 10
-                                color: "#38BDF8"
-                            }
-                        }
-
-                        Text {
-                            x: 138
-                            width: 28
-                            anchors.verticalCenter: parent.verticalCenter
-                            horizontalAlignment: Text.AlignRight
-                            text: modelData.min + "°"
-                            font.family: WidgetService.monoFont
                             font.pixelSize: 11
-                            color: Theme.textMuted
-                        }
-
-                        Rectangle {
-                            id: rangeTrack
-                            x: 174
-                            width: Math.max(48, parent.width - 212)
-                            height: 5
-                            radius: 2.5
-                            anchors.verticalCenter: parent.verticalCenter
-                            color: Theme.track
-
-                            readonly property real spanTotal: Math.max(1, root.weekBounds.max - root.weekBounds.min)
-                            readonly property real startFrac: Math.max(0, Math.min(1, (Number(modelData.min) - root.weekBounds.min) / spanTotal))
-                            readonly property real endFrac: Math.max(startFrac + 0.08, Math.min(1, (Number(modelData.max) - root.weekBounds.min) / spanTotal))
-
-                            Rectangle {
-                                x: parent.width * parent.startFrac
-                                width: Math.max(6, parent.width * (parent.endFrac - parent.startFrac))
-                                height: parent.height
-                                radius: 2.5
-                                gradient: Gradient {
-                                    orientation: Gradient.Horizontal
-                                    GradientStop { position: 0.0; color: "#38BDF8" }
-                                    GradientStop { position: 1.0; color: "#F59E0B" }
-                                }
-                            }
+                            color: modelData.time === "现在" ? Theme.text : Theme.textMuted
+                            font.weight: modelData.time === "现在" ? Font.Bold : Font.Medium
                         }
 
                         Text {
-                            anchors.right: parent.right
-                            width: 30
-                            anchors.verticalCenter: parent.verticalCenter
-                            horizontalAlignment: Text.AlignRight
-                            text: modelData.max + "°"
-                            font.family: WidgetService.monoFont
-                            font.pixelSize: 11
-                            font.weight: Font.DemiBold
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: hMeta.icon
+                            font.family: Theme.symbolFont
+                            font.pixelSize: 20
+                            font.variableAxes: ({ "FILL": 1.0, "wght": 500, "GRAD": 0, "opsz": 20 })
+                            color: hMeta.tint
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: Math.round(modelData.temp) + "°"
+                            font.family: Theme.uiFont
+                            font.features: ({ "tnum": 1 })
+                            font.pixelSize: 13
+                            font.weight: Font.Bold
                             color: Theme.text
                         }
+                    }
+                }
+            }
+
+            Rectangle { width: parent.width; height: 1; color: root.hairlineCol }
+
+            // 7-Day Forecast directly on canvas
+            ListView {
+                id: sevenDayList
+                width: parent.width
+                height: Math.max(72, Math.round(root.height - 304))
+                spacing: 3
+                clip: true
+                model: WidgetService.dailyList
+
+                delegate: Item {
+                    required property var modelData
+                    readonly property var dMeta: WidgetService.weatherMeta(modelData.code, true)
+                    width: ListView.view ? ListView.view.width : 336
+                    height: Math.max(21, Math.min(34, Math.floor((sevenDayList.height - 18) / 7)))
+
+                    Text {
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 36
+                        text: modelData.label || ""
+                        font.family: Theme.uiFont
+                        font.pixelSize: 12
+                        font.weight: modelData.label === "今天" ? Font.Bold : Font.Medium
+                        color: modelData.label === "今天" ? Theme.text : Theme.textMuted
+                    }
+
+                    Text {
+                        x: 40
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 36
+                        text: modelData.date || ""
+                        font.family: Theme.uiFont
+                        font.features: ({ "tnum": 1 })
+                        font.pixelSize: 11
+                        color: Theme.textMuted
+                    }
+
+                    Row {
+                        x: 82
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 4
+
+                        Text {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: dMeta.icon
+                            font.family: Theme.symbolFont
+                            font.pixelSize: 16
+                            font.variableAxes: ({ "FILL": 1.0, "wght": 500, "GRAD": 0, "opsz": 20 })
+                            color: dMeta.tint
+                        }
+                        Text {
+                            visible: (Number(modelData.pop) || 0) >= 15
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: modelData.pop + "%"
+                            font.family: Theme.uiFont
+                            font.features: ({ "tnum": 1 })
+                            font.pixelSize: 10
+                            font.weight: Font.DemiBold
+                            color: root.weatherAccent
+                        }
+                    }
+
+                    Text {
+                        x: 146
+                        width: 28
+                        anchors.verticalCenter: parent.verticalCenter
+                        horizontalAlignment: Text.AlignRight
+                        text: Math.round(modelData.min) + "°"
+                        font.family: Theme.uiFont
+                        font.features: ({ "tnum": 1 })
+                        font.pixelSize: 12
+                        color: Theme.textMuted
+                    }
+
+                    Rectangle {
+                        id: rangeTrack
+                        x: 182
+                        width: Math.max(52, parent.width - 218)
+                        height: 5
+                        radius: 2.5
+                        anchors.verticalCenter: parent.verticalCenter
+                        color: Qt.rgba(root.weatherAccent.r, root.weatherAccent.g, root.weatherAccent.b, 0.16)
+
+                        readonly property real spanTotal: Math.max(1, root.weekBounds.max - root.weekBounds.min)
+                        readonly property real startFrac: Math.max(0, Math.min(1, (Number(modelData.min) - root.weekBounds.min) / spanTotal))
+                        readonly property real endFrac: Math.max(startFrac + 0.08, Math.min(1, (Number(modelData.max) - root.weekBounds.min) / spanTotal))
+
+                        Rectangle {
+                            x: parent.width * parent.startFrac
+                            width: Math.max(8, parent.width * (parent.endFrac - parent.startFrac))
+                            height: parent.height
+                            radius: 2.5
+                            color: root.weatherAccent
+                        }
+                    }
+
+                    Text {
+                        anchors.right: parent.right
+                        width: 30
+                        anchors.verticalCenter: parent.verticalCenter
+                        horizontalAlignment: Text.AlignRight
+                        text: Math.round(modelData.max) + "°"
+                        font.family: Theme.uiFont
+                        font.features: ({ "tnum": 1 })
+                        font.pixelSize: 12
+                        font.weight: Font.Bold
+                        color: Theme.text
                     }
                 }
             }
@@ -473,24 +440,24 @@ PopoverPlate {
         Column {
             visible: root.searchMode
             anchors.top: headerBar.bottom
-            anchors.topMargin: 10
+            anchors.topMargin: 14
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom
-            spacing: 10
+            spacing: 12
 
             Rectangle {
                 width: parent.width
                 height: 38
-                radius: 12
-                color: Theme.cardBg
-                border.width: 1.2
-                border.color: cityInput.activeFocus ? Theme.accent : Theme.cardBorder
+                radius: 19
+                color: Theme.wellInCard
+                border.width: cityInput.activeFocus ? 1.5 : 0
+                border.color: root.weatherAccent
 
                 Row {
                     anchors.fill: parent
-                    anchors.leftMargin: 10
-                    anchors.rightMargin: 10
+                    anchors.leftMargin: 14
+                    anchors.rightMargin: 12
                     spacing: 8
 
                     Text {
@@ -543,15 +510,15 @@ PopoverPlate {
             // Restore Auto-Location Row
             Rectangle {
                 width: parent.width
-                height: 38
-                radius: 11
-                color: autoHover.hovered ? Theme.cardHover : Theme.cardBg
+                height: 40
+                radius: 14
+                color: autoHover.hovered ? Theme.wellInCard : "transparent"
                 border.width: 1
-                border.color: WidgetService.isAutoLocation ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.45) : Theme.cardBorder
+                border.color: WidgetService.isAutoLocation ? root.weatherAccent : root.hairlineCol
 
                 Row {
                     anchors.left: parent.left
-                    anchors.leftMargin: 12
+                    anchors.leftMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: 8
 
@@ -560,13 +527,13 @@ PopoverPlate {
                         text: "my_location"
                         font.family: Theme.symbolFont
                         font.pixelSize: 16
-                        color: Theme.accent
+                        color: root.weatherAccent
                     }
                     Text {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "使用 IP 自动定位当前城市"
                         font.family: Theme.uiFont
-                        font.pixelSize: 12
+                        font.pixelSize: 13
                         font.weight: Font.Medium
                         color: Theme.text
                     }
@@ -575,12 +542,12 @@ PopoverPlate {
                 Text {
                     visible: WidgetService.isAutoLocation
                     anchors.right: parent.right
-                    anchors.rightMargin: 12
+                    anchors.rightMargin: 14
                     anchors.verticalCenter: parent.verticalCenter
                     text: "check"
                     font.family: Theme.symbolFont
                     font.pixelSize: 16
-                    color: Theme.accent
+                    color: root.weatherAccent
                 }
 
                 HoverHandler { id: autoHover; cursorShape: Qt.PointingHandCursor }
@@ -595,13 +562,9 @@ PopoverPlate {
             }
 
             // Search Results List
-            Rectangle {
+            Item {
                 width: parent.width
-                height: 254
-                radius: 14
-                color: Theme.cardBg
-                border.width: 1
-                border.color: Theme.cardBorder
+                height: Math.max(120, Math.round(root.height - 186))
                 clip: true
 
                 Text {
@@ -618,29 +581,28 @@ PopoverPlate {
                 ListView {
                     visible: WidgetService.cityResults.length > 0
                     anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 4
+                    spacing: 2
                     clip: true
                     model: WidgetService.cityResults
 
                     delegate: Rectangle {
                         id: cityRow
                         required property var modelData
-                        width: ListView.view ? ListView.view.width : 320
-                        height: 38
-                        radius: 9
-                        color: resHover.hovered ? Theme.cardHover : "transparent"
+                        width: ListView.view ? ListView.view.width : 336
+                        height: 44
+                        radius: 12
+                        color: resHover.hovered ? Theme.wellInCard : "transparent"
 
                         Column {
                             anchors.left: parent.left
-                            anchors.leftMargin: 10
+                            anchors.leftMargin: 12
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: 1
 
                             Text {
                                 text: cityRow.modelData.name || ""
                                 font.family: Theme.uiFont
-                                font.pixelSize: 12
+                                font.pixelSize: 13
                                 font.weight: Font.DemiBold
                                 color: Theme.text
                             }
@@ -648,7 +610,7 @@ PopoverPlate {
                                 visible: (cityRow.modelData.admin || "") !== ""
                                 text: cityRow.modelData.admin || ""
                                 font.family: Theme.uiFont
-                                font.pixelSize: 10
+                                font.pixelSize: 11
                                 color: Theme.textMuted
                             }
                         }

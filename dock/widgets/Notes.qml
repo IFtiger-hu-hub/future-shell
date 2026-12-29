@@ -20,46 +20,38 @@ Item {
 
     readonly property var pinned: NotesService.pinnedItem
     readonly property int pending: NotesService.pendingTodoCount
+    readonly property color noteAccent: root.pinned
+        ? (Theme.glassLight ? "#B45309" : "#FBBF24")
+        : Theme.accent
     readonly property string mainLine: pinned
         ? String(pinned.text || "").split("\n")[0]
         : (pending > 0 ? (pending + " 项待办") : "随手记")
     readonly property string subLine: pinned
-        ? (pending > 0 ? ("置顶 · 另有 " + pending + " 项待办") : "已置顶")
-        : (NotesService.totalCount > 0 ? ("共 " + NotesService.totalCount + " 条记录") : "点击新增记录")
+        ? (pending > 0 ? ("置顶 · " + pending + " 待办") : "置顶便签")
+        : (NotesService.totalCount > 0 ? ("共 " + NotesService.totalCount + " 条") : "点击速记")
 
-    // 1. Horizontal 2x1 / 3x1 layout
+    // 1. Horizontal 2x1 / 3x1: Clean editorial icon + 2-line hierarchy + crisp monochrome count pill
     Row {
         visible: !root.vertical && root.spanUnits >= 2
         anchors.fill: parent
-        anchors.leftMargin: Math.max(8, Math.round(root.iconUnit * 0.16))
-        anchors.rightMargin: Math.max(8, Math.round(root.iconUnit * 0.14))
+        anchors.leftMargin: Math.max(9, Math.round(root.iconUnit * 0.20))
+        anchors.rightMargin: Math.max(9, Math.round(root.iconUnit * 0.18))
         spacing: Math.max(6, Math.round(root.iconUnit * 0.14))
 
-        Rectangle {
-            readonly property int iconBox: Math.max(26, Math.round(root.iconUnit * 0.66))
-            width: iconBox
-            height: iconBox
-            radius: Math.round(iconBox * 0.34)
+        Text {
             anchors.verticalCenter: parent.verticalCenter
-            color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.13 : 0.22)
-            border.width: 1
-            border.color: Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, Theme.glassLight ? 0.20 : 0.30)
-
-            Text {
-                anchors.centerIn: parent
-                text: root.pinned ? "push_pin" : "task_alt"
-                font.family: Theme.symbolFont
-                font.pixelSize: Math.max(14, Math.round(parent.width * 0.54))
-                color: Theme.accent
-                font.hintingPreference: Font.PreferNoHinting
-                renderType: Text.QtRendering
-            }
+            text: root.pinned ? "push_pin" : "check_circle"
+            font.family: Theme.symbolFont
+            font.pixelSize: Math.max(16, Math.round(root.iconUnit * 0.42))
+            font.variableAxes: ({ "FILL": 1.0, "wght": 500, "GRAD": 0, "opsz": 20 })
+            color: root.noteAccent
+            renderType: Text.QtRendering
         }
 
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            width: Math.max(1, parent.width - Math.max(26, Math.round(root.iconUnit * 0.66)) - parent.spacing)
-            spacing: 1
+            width: Math.max(24, parent.width - Math.max(16, Math.round(root.iconUnit * 0.42)) - parent.spacing - (countChip.visible ? (countChip.width + parent.spacing) : 0))
+            spacing: 0
 
             FadeText {
                 width: parent.width
@@ -67,9 +59,9 @@ Item {
                 text: root.mainLine
                 color: Theme.text
                 font.family: Theme.uiFont
-                font.pixelSize: Math.max(11, Math.round(root.iconUnit * 0.25))
-                font.weight: Font.DemiBold
-                font.hintingPreference: Font.PreferNoHinting
+                font.pixelSize: Math.max(10, Math.round(root.iconUnit * 0.255))
+                font.weight: Font.Bold
+                lineHeight: 1.05
                 renderType: Text.QtRendering
             }
 
@@ -79,15 +71,37 @@ Item {
                 text: root.subLine
                 color: Theme.textMuted
                 font.family: Theme.uiFont
-                font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.20))
+                font.pixelSize: Math.max(8, Math.round(root.iconUnit * 0.19))
                 font.weight: Font.Medium
-                font.hintingPreference: Font.PreferNoHinting
+                lineHeight: 1.05
+                renderType: Text.QtRendering
+            }
+        }
+
+        Rectangle {
+            id: countChip
+            visible: root.pending > 0
+            anchors.verticalCenter: parent.verticalCenter
+            height: Math.max(18, Math.round(root.iconUnit * 0.38))
+            width: Math.max(height, countTxt.implicitWidth + 10)
+            radius: height * 0.5
+            color: Theme.m3primary
+
+            Text {
+                id: countTxt
+                anchors.centerIn: parent
+                text: String(root.pending)
+                color: Theme.m3onPrimary
+                font.family: Theme.uiFont
+                font.features: ({ "tnum": 1 })
+                font.pixelSize: Math.max(8, Math.round(root.iconUnit * 0.20))
+                font.weight: Font.Bold
                 renderType: Text.QtRendering
             }
         }
     }
 
-    // 2. Compact 1x1 / Minimal layout
+    // 2. Compact 1x1 / Vertical layout
     Column {
         visible: root.vertical || root.spanUnits < 2
         anchors.centerIn: parent
@@ -95,23 +109,22 @@ Item {
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
-            text: root.pinned ? "push_pin" : "task_alt"
+            text: root.pinned ? "push_pin" : "check_circle"
             font.family: Theme.symbolFont
-            font.pixelSize: Math.max(14, Math.round(root.iconUnit * 0.34))
-            color: Theme.accent
-            font.hintingPreference: Font.PreferNoHinting
+            font.pixelSize: Math.max(14, Math.round(root.iconUnit * 0.36))
+            font.variableAxes: ({ "FILL": 1.0, "wght": 500, "GRAD": 0, "opsz": 20 })
+            color: root.noteAccent
             renderType: Text.QtRendering
         }
 
         Text {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.pending > 0 ? String(root.pending) : "记"
-            color: root.pending > 0 ? Theme.accent : Theme.textMuted
-            font.family: WidgetService.monoFont
+            color: root.pending > 0 ? Theme.text : Theme.textMuted
+            font.family: Theme.uiFont
             font.features: ({ "tnum": 1 })
-            font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.20))
-            font.weight: Font.DemiBold
-            font.hintingPreference: Font.PreferNoHinting
+            font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.21))
+            font.weight: Font.Bold
             renderType: Text.QtRendering
         }
     }

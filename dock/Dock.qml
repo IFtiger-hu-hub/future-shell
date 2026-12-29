@@ -214,7 +214,7 @@ PanelWindow {
     readonly property Item lockedMagnifyAnchor: null
     readonly property bool magnifyActive: overIcons
         && Config.hoverMagnify && !popupOpen && !overlayBusy && !reordering && revealed
-    property bool overIcons: false
+    readonly property bool overIcons: clusterHover.hovered
     property bool overPreview: false
     property bool overFolder: false
     property bool overGroup: false
@@ -254,6 +254,8 @@ PanelWindow {
     property Item groupAnchor: null
     property var groupSnap: null
     property bool widgetOpen: false
+    property bool widgetPinned: false
+    onWidgetOpenChanged: if (!widgetOpen) widgetPinned = false
     property string activeWidgetId: ""
     property Item widgetAnchor: null
     property var widgetSnap: null
@@ -261,7 +263,7 @@ PanelWindow {
         || (folderOpen && !folderPinned)
         || (groupOpen && !groupPinned)
     readonly property bool hasGlidablePopup: previewOpen || folderOpen || groupOpen
-    readonly property bool hasBlockingModal: menuOpen || launcherOpen || settingsHere || widgetOpen
+    readonly property bool hasBlockingModal: menuOpen || launcherOpen || settingsHere || (widgetOpen && !widgetPinned)
     // Drag-to-merge (experimental groups)
     property int mergeCandidate: -1
     property int mergeIndex: -1
@@ -1741,6 +1743,17 @@ PanelWindow {
             openPreview(icon, previewOpen && previewPinned);
     }
 
+    function scheduleHoverClose() {
+        if (!overIcons)
+            hoverCandidate = null;
+        if (!hasHoverPopup || (overIcons && hoverCandidate))
+            return;
+        if (overPreview || overFolder || overGroup)
+            return;
+        hoverCloseTimer.interval = 260;
+        hoverCloseTimer.restart();
+    }
+
     function onIconHovered(icon, hovered) {
         if (hovered) {
             hoverCloseTimer.stop();
@@ -1754,8 +1767,7 @@ PanelWindow {
             } else {
                 hoverCandidate = null;
                 hoverPreviewTimer.stop();
-                if (hasHoverPopup)
-                    hoverCloseTimer.restart();
+                scheduleHoverClose();
             }
             return;
         }
@@ -1763,27 +1775,26 @@ PanelWindow {
             hoverCandidate = null;
             hoverPreviewTimer.stop();
         }
-        if (hasHoverPopup)
-            hoverCloseTimer.restart();
+        scheduleHoverClose();
     }
 
     onOverPreviewChanged: {
         if (overPreview)
             hoverCloseTimer.stop();
-        else if (hasHoverPopup && !hoverCandidate)
-            hoverCloseTimer.restart();
+        else
+            scheduleHoverClose();
     }
     onOverFolderChanged: {
         if (overFolder)
             hoverCloseTimer.stop();
-        else if (hasHoverPopup && !hoverCandidate)
-            hoverCloseTimer.restart();
+        else
+            scheduleHoverClose();
     }
     onOverGroupChanged: {
         if (overGroup)
             hoverCloseTimer.stop();
-        else if (hasHoverPopup && !hoverCandidate)
-            hoverCloseTimer.restart();
+        else
+            scheduleHoverClose();
     }
 
     function runAction(item) {
@@ -2054,8 +2065,18 @@ PanelWindow {
         id: hoverCloseTimer
         interval: 260
         onTriggered: {
-            if (dock.hoverCandidate || (Date.now() - dock.lastPopupSwitchMs) < 420)
+            if (!dock.overIcons)
+                dock.hoverCandidate = null;
+            if (dock.overIcons && dock.hoverCandidate)
                 return;
+            const elapsed = Date.now() - dock.lastPopupSwitchMs;
+            if (elapsed < 420) {
+                // Never drop a pending hover-close during the open grace window; reschedule cleanly.
+                hoverCloseTimer.interval = Math.max(60, 425 - elapsed);
+                hoverCloseTimer.restart();
+                return;
+            }
+            hoverCloseTimer.interval = 260;
             if (dock.previewOpen && !dock.previewPinned && !dock.overPreview)
                 dock.previewOpen = false;
             if (dock.folderOpen && !dock.folderPinned && !dock.overFolder)
@@ -2140,8 +2161,22 @@ PanelWindow {
             && (dock.magnifyingSlots > 0 || (Config.magnifyStyle === "sine" && dock.lensRampElapsed < dock.lensRampDuration))
         onTriggered: dock.syncRestPointerFromScreen()
     }
+    onOverlayBusyChanged: {
+        if (!overlayBusy && autoHideMode && !wantShow && !popupOpen && !popupSwitchHoldTimer.running) {
+            if (Config.hideDelay <= 0)
+                revealed = false;
+            else {
+                hideTimer.interval = Config.hideDelay;
+                hideTimer.restart();
+            }
+        }
+    }
+
     onOverIconsChanged: {
         if (!overIcons) {
+            hoverCandidate = null;
+            hoverPreviewTimer.stop();
+            scheduleHoverClose();
             if (lockedMagnifyAnchor) {
                 restPointer = lockedMagnifyAnchor.restCenter;
             } else if (Config.magnifyStyle !== "sine") {
@@ -2150,6 +2185,38 @@ PanelWindow {
             }
         }
     }
+
+    property bool _remapping: false
+    property string _lastResyncKey: ""
+
+    Timer {
+        id: geometryResyncTimer
+        interval: 40
+        repeat: false
+        onTriggered: {
+            if (!dock.visible || dock._remapping)
+                return;
+            const iw = Math.round(dock.implicitWidth);
+            const ih = Math.round(dock.implicitHeight);
+            if (iw <= 0 || ih <= 0)
+                return;
+            const mismatch = Math.abs(dock.width - iw) > 1 || Math.abs(dock.height - ih) > 1;
+            if (!mismatch)
+                return;
+            const key = iw + "x" + ih + "@" + dock.edge;
+            if (dock._lastResyncKey === key)
+                return;
+            dock._lastResyncKey = key;
+            dock._remapping = true;
+            Qt.callLater(() => { dock._remapping = false; });
+        }
+    }
+
+    onImplicitWidthChanged: geometryResyncTimer.restart()
+    onImplicitHeightChanged: geometryResyncTimer.restart()
+    onEdgeChanged: geometryResyncTimer.restart()
+
+    visible: !_remapping
 
     anchors {
         bottom: dock.edge === "bottom" || dock.vertical
@@ -2237,7 +2304,7 @@ PanelWindow {
         }
 
         HoverHandler {
-            onHoveredChanged: dock.overIcons = hovered
+            id: clusterHover
             onPointChanged: {
                 const spt = cluster.mapToItem(surface, point.position.x, point.position.y);
                 dock.pointerScreen = dock.vertical ? spt.y : spt.x;
@@ -2761,7 +2828,6 @@ PanelWindow {
             font.family: Theme.uiFont
             font.pixelSize: 12
             font.weight: Font.Medium
-            font.hintingPreference: Font.PreferNoHinting
             renderType: Text.QtRendering
         }
     }
@@ -2817,7 +2883,6 @@ PanelWindow {
                 font.family: Theme.uiFont
                 font.pixelSize: 12
                 font.weight: Font.Medium
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }

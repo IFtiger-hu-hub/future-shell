@@ -8,10 +8,19 @@ import "../../shared"
 Singleton {
     id: root
 
-    // Core persisted preferences
+    // Core persisted preferences (unified Material 3 Expressive Tonal system)
     property string mode: "light"          // "light" | "dark"
-    property string surfaceStyle: "glass"  // "glass" | "tonal"
-    property string seedHex: "#1A73E8"     // Google Blue default
+    property string surfaceStyle: "tonal"  // Unified M3 Expressive Tonal
+    property string seedHex: "#6750A4"     // M3 Expressive Lavender default
+    readonly property var presetSeeds: [
+        { name: "薰衣草紫", hex: "#6750A4" },
+        { name: "湖光青绿", hex: "#00A6A6" },
+        { name: "晴空谷歌蓝", hex: "#1A73E8" },
+        { name: "暖金琥珀", hex: "#C48A1A" },
+        { name: "森林翠绿", hex: "#1FB954" },
+        { name: "陶土砖红", hex: "#C84B2A" },
+        { name: "莓果玫粉", hex: "#C71F66" }
+    ]
     property string barEdge: "right"       // "right" | "left" | "top" | "bottom"
     property var screenEdges: ({})         // fallback screenName -> edge
     property real barOffset: 0.5           // 0.0 .. 1.0 along-edge position (0.5 centered)
@@ -72,6 +81,44 @@ Singleton {
     property bool nightLight: false
     property real uiScale: 1.0
     property string morphFeel: "smooth"    // "smooth" (A·舒缓Q弹) | "honey" (B·慢流凝脂) | "bouncy" (C·灵动果冻)
+    property var popupSizes: ({})          // popupName -> { w: int, h: int }
+
+    function popupSizeFor(key) {
+        if (!key)
+            return null;
+        const map = root.popupSizes || ({});
+        const rec = map[key];
+        if (!rec || typeof rec !== "object")
+            return null;
+        const w = Math.round(Number(rec.w) || 0);
+        const h = Math.round(Number(rec.h) || 0);
+        return (w >= 220 && h >= 180) ? { w: w, h: h } : null;
+    }
+
+    function setPopupSize(key, w, h) {
+        if (!key)
+            return;
+        const nw = Math.round(Number(w) || 0);
+        const nh = Math.round(Number(h) || 0);
+        if (nw < 220 || nh < 180)
+            return;
+        const next = Object.assign({}, root.popupSizes || ({}));
+        next[key] = { w: nw, h: nh };
+        root.popupSizes = next;
+        root.saveState();
+    }
+
+    function resetPopupSize(key) {
+        if (!key)
+            return;
+        const cur = root.popupSizes || ({});
+        if (!cur[key])
+            return;
+        const next = Object.assign({}, cur);
+        delete next[key];
+        root.popupSizes = next;
+        root.saveState();
+    }
 
     // Runtime display hardware & topology state
     property string primaryScreenName: ""
@@ -439,6 +486,8 @@ Singleton {
     // Transient UI coordination
     property string activePopup: ""        // "" | "quicksettings" | "settings" | "notifications" | "clipboard" | "traymenu" | "launcher"
     onActivePopupChanged: {
+        if (activePopup !== "sound-osd" && activePopup !== "brightness-osd" && osdPopupHovered)
+            osdPopupHovered = false;
         if (activePopup !== "")
             ShellBridge.requestDismissDock();
     }
@@ -503,8 +552,8 @@ Singleton {
     property real popupIconSpan: 38
 
     readonly property bool isLight: mode === "light"
-    readonly property bool useBlur: surfaceStyle === "glass"
-    readonly property int cornerRadius: sc(24)
+    readonly property bool useBlur: false
+    readonly property int cornerRadius: sc(26)
 
     readonly property string configDir: (Quickshell.env("XDG_CONFIG_HOME") || (Quickshell.env("HOME") + "/.config")) + "/quickshell/future-shell"
     readonly property string statePath: configDir + "/tray.json"
@@ -565,6 +614,13 @@ Singleton {
         popupBarSpan = (anchor.barSpan !== undefined) ? anchor.barSpan : 0;
         popupBarRadius = (anchor.barRadius !== undefined) ? anchor.barRadius : 26;
         popupIconSpan = (anchor.iconSpan !== undefined && anchor.iconSpan > 0) ? anchor.iconSpan : sc(38);
+    }
+
+    signal requestBarPopup(string name, string screenName)
+
+    function openBarPopup(name, screenName) {
+        const scr = screenName || activeScreenName || effectivePrimary || "";
+        requestBarPopup(name, scr);
     }
 
     function togglePopup(name, screenName, anchor) {
@@ -640,6 +696,8 @@ Singleton {
 
     function closePopups() {
         const hadPopup = activePopup !== "";
+        osdPopupHovered = false;
+        osdAutoCloseTimer.stop();
         activePopup = "";
         activeTrayMenuHandle = null;
         activeTrayMenuActions = [];
@@ -754,7 +812,8 @@ Singleton {
             dnd: root.dnd,
             nightLight: root.nightLight,
             uiScale: root.uiScale,
-            morphFeel: root.morphFeel
+            morphFeel: root.morphFeel,
+            popupSizes: root.popupSizes || ({})
         }, null, 2);
         saveProc.command = [
             "sh", "-c",
@@ -778,8 +837,8 @@ Singleton {
             _suppressSave = true;
             if (d.mode === "light" || d.mode === "dark")
                 mode = d.mode;
-            if (d.surfaceStyle === "glass" || d.surfaceStyle === "tonal")
-                surfaceStyle = d.surfaceStyle;
+            // Unified Material 3 Expressive Tonal style
+            surfaceStyle = "tonal";
             if (typeof d.seedHex === "string" && d.seedHex.startsWith("#"))
                 seedHex = d.seedHex;
             if (["right", "left", "top", "bottom"].indexOf(d.barEdge) !== -1)
@@ -816,6 +875,8 @@ Singleton {
                 uiScale = Math.round(Math.max(0.75, Math.min(1.35, d.uiScale)) * 20) / 20;
             if (d.morphFeel === "smooth" || d.morphFeel === "honey" || d.morphFeel === "bouncy")
                 morphFeel = d.morphFeel;
+            if (d.popupSizes && typeof d.popupSizes === "object" && !Array.isArray(d.popupSizes))
+                popupSizes = d.popupSizes;
         } catch (e) {}
         _suppressSave = false;
         configReady = true;
@@ -932,16 +993,20 @@ Singleton {
     readonly property color m3surfaceHigh: isLight ? _hslColor(_h, _nSat + 10, 88.8) : _hslColor(_h, _nSat + 6, 17.8)
     readonly property color m3surfaceHighest: isLight ? _hslColor(_h, _nSat + 12, 84.8) : _hslColor(_h, _nSat + 8, 23.2)
 
-    readonly property color m3primary: isLight ? _hslColor(_h, _sat, 42) : _hslColor(_h, Math.min(_sat + 12, 90), 78)
+    readonly property color m3primary: isLight ? _hslColor(_h, Math.min(_sat + 6, 88), 46) : _hslColor(_h, Math.min(_sat + 12, 90), 78)
     readonly property color m3onPrimary: isLight ? "#FFFFFF" : _hslColor(_h, _sat, 16)
-    readonly property color m3primaryContainer: isLight ? _hslColor(_h, Math.min(_sat + 18, 92), 87.5) : _hslColor(_h, Math.max(_sat - 4, 34), 30)
+    readonly property color m3primaryContainer: isLight ? _hslColor(_h, Math.min(_sat + 16, 90), 88.5) : _hslColor(_h, Math.max(_sat - 4, 34), 28)
     readonly property color m3onPrimaryContainer: isLight ? _hslColor(_h, _sat, 14) : _hslColor(_h, 84, 92)
 
-    readonly property color m3secondaryContainer: isLight ? _hslColor(_h + 14, Math.min(_nSat + 26, 52), 88.0) : _hslColor(_h + 16, Math.max(_nSat + 14, 28), 26)
+    readonly property color m3secondary: isLight ? _hslColor(_h + 14, Math.min(_nSat + 28, 56), 44) : _hslColor(_h + 16, Math.min(_nSat + 34, 64), 76)
+    readonly property color m3onSecondary: isLight ? "#FFFFFF" : _hslColor(_h + 16, 36, 16)
+    readonly property color m3secondaryContainer: isLight ? _hslColor(_h + 14, Math.min(_nSat + 26, 54), 89.0) : _hslColor(_h + 16, Math.max(_nSat + 14, 28), 25)
     readonly property color m3onSecondaryContainer: isLight ? _hslColor(_h + 14, 42, 18) : _hslColor(_h + 16, 52, 91)
 
-    readonly property color m3tertiaryContainer: isLight ? _hslColor(_h + 52, 46, 88.0) : _hslColor(_h + 52, 34, 27)
-    readonly property color m3onTertiaryContainer: isLight ? _hslColor(_h + 52, 44, 17) : _hslColor(_h + 52, 58, 91)
+    readonly property color m3tertiary: isLight ? _hslColor(_h + 58, Math.min(_sat, 72), 45) : _hslColor(_h + 58, Math.min(_sat + 8, 78), 76)
+    readonly property color m3onTertiary: isLight ? "#FFFFFF" : _hslColor(_h + 58, 40, 16)
+    readonly property color m3tertiaryContainer: isLight ? _hslColor(_h + 58, 52, 87.5) : _hslColor(_h + 58, 36, 26)
+    readonly property color m3onTertiaryContainer: isLight ? _hslColor(_h + 58, 46, 16) : _hslColor(_h + 58, 58, 91)
 
     readonly property color m3onSurface: isLight ? _hslColor(_h, 18, 11) : _hslColor(_h, 10, 93)
     readonly property color m3onSurfaceVariant: isLight ? _hslColor(_h, 14, 34) : _hslColor(_h, 12, 75)

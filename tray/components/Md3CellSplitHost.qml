@@ -14,6 +14,8 @@ Item {
     default property alias content: innerHolder.data
 
     property bool open: false
+    property string popupKey: ""
+    property bool resizable: false
     property real panelWidth: 360
     property real panelHeight: 400
     property int cornerRadius: ThemeState.sc(32)
@@ -83,8 +85,43 @@ Item {
     readonly property bool alive: open || springRunning || _hasVisualMass
     readonly property string edge: latchedEdge !== "" ? latchedEdge : (anchorEdge !== "" ? anchorEdge : "right")
     readonly property bool vertical: edge === "left" || edge === "right"
-    readonly property real pw: Math.max(80, panelWidth)
-    readonly property real ph: Math.max(60, panelHeight)
+    readonly property bool resizing: resizeOverlay.resizing
+    property real liveOverrideW: 0
+    property real liveOverrideH: 0
+
+    readonly property real minPopupW: ThemeState.sc(300)
+    readonly property real minPopupH: ThemeState.sc(240)
+    readonly property real maxPopupW: {
+        const scrW = Math.max(400, width);
+        const gap = Math.max(ThemeState.sc(18), edgeOffset);
+        if (edge === "left")
+            return Math.max(minPopupW, Math.floor(scrW - rimCoord - gap - 16));
+        if (edge === "right")
+            return Math.max(minPopupW, Math.floor(rimCoord - gap - 16));
+        return Math.max(minPopupW, scrW - 24);
+    }
+    readonly property real maxPopupH: {
+        const scrH = Math.max(360, height);
+        const gap = Math.max(ThemeState.sc(18), edgeOffset);
+        if (edge === "top")
+            return Math.max(minPopupH, Math.floor(scrH - rimCoord - gap - 16));
+        if (edge === "bottom")
+            return Math.max(minPopupH, Math.floor(rimCoord - gap - 16));
+        return Math.max(minPopupH, scrH - 24);
+    }
+    readonly property var savedSize: {
+        ThemeState.popupSizes;
+        return (resizable && popupKey !== "") ? ThemeState.popupSizeFor(popupKey) : null;
+    }
+    readonly property real effectivePanelW: (resizing && liveOverrideW > 0)
+        ? liveOverrideW
+        : (savedSize ? Math.max(minPopupW, Math.min(maxPopupW, savedSize.w)) : panelWidth)
+    readonly property real effectivePanelH: (resizing && liveOverrideH > 0)
+        ? liveOverrideH
+        : (savedSize ? Math.max(minPopupH, Math.min(maxPopupH, savedSize.h)) : panelHeight)
+
+    readonly property real pw: Math.max(80, effectivePanelW)
+    readonly property real ph: Math.max(60, effectivePanelH)
     readonly property bool ready: width > 1 && height > 1
     readonly property bool animating: springRunning || glideRunning
     readonly property bool settled: open && !springRunning && !glideRunning
@@ -191,6 +228,11 @@ Item {
     }
 
     function triggerGlideOrSnap() {
+        if (resizing) {
+            snapDisplayToTargets();
+            syncFromPhysics();
+            return;
+        }
         if (!ready || !open || dispAnchorAlong <= 0 || dispCenterAlong <= 0 || dispAcross <= 0 || dispAlong <= 0 || dispCornerRadius <= 0 || dispGap <= 0 || sUnfold < 0.22) {
             snapDisplayToTargets();
             if (!springRunning)
@@ -606,9 +648,52 @@ Item {
             onActiveFocusChanged: {
                 if (activeFocus)
                     root._hadFocus = true;
-                else if (root.open && root._hadFocus && root._graceExpired && !root.animating
+                else if (root.open && root._hadFocus && root._graceExpired && !root.animating && !root.resizing
                         && !ThemeState.barHovered && (Date.now() - ThemeState.lastSwitchMs) > 450)
                     ThemeState.closePopups();
+            }
+        }
+    }
+
+    PopupResizeOverlay {
+        id: resizeOverlay
+        z: 20
+        active: root.open && root.resizable && !root.springRunning && root.sUnfold > 0.85
+        panelX: root.bodyX
+        panelY: root.bodyY
+        panelW: root.bodyW
+        panelH: root.bodyH
+        panelRadius: root.bodyRadius
+        barEdge: root.edge
+        anchorAlong: (root.dispAnchorAlong > 0 && isFinite(root.dispAnchorAlong)) ? root.dispAnchorAlong : root.resolvedAnchorAlong
+        minWidth: root.minPopupW
+        minHeight: root.minPopupH
+        maxWidth: root.maxPopupW
+        maxHeight: root.maxPopupH
+        hasCustomSize: root.savedSize !== null
+        accentColor: ThemeState.m3primary
+
+        onResizeStarted: {
+            root.liveOverrideW = root.pw;
+            root.liveOverrideH = root.ph;
+        }
+        onResizeUpdated: (nw, nh) => {
+            root.liveOverrideW = nw;
+            root.liveOverrideH = nh;
+            root.snapDisplayToTargets();
+            root.syncFromPhysics();
+        }
+        onResizeCommitted: (fw, fh) => {
+            if (root.popupKey !== "")
+                ThemeState.setPopupSize(root.popupKey, fw, fh);
+            root.liveOverrideW = 0;
+            root.liveOverrideH = 0;
+        }
+        onResizeReset: {
+            if (root.popupKey !== "") {
+                ThemeState.resetPopupSize(root.popupKey);
+                root.liveOverrideW = 0;
+                root.liveOverrideH = 0;
             }
         }
     }

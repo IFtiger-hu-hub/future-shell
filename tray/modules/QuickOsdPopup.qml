@@ -20,9 +20,15 @@ Item {
     readonly property int preferredCornerRadius: ThemeState.sc(24)
     readonly property int preferredEdgeOffset: ThemeState.sc(16)
 
+    onIsOpenChanged: {
+        if (!isOpen && ThemeState.osdPopupHovered)
+            ThemeState.osdPopupHovered = false;
+    }
+
     HoverHandler {
         id: osdHover
-        onHoveredChanged: ThemeState.osdPopupHovered = hovered
+        enabled: osdPopup.isOpen
+        onHoveredChanged: ThemeState.osdPopupHovered = osdPopup.isOpen && hovered
     }
 
     Component.onDestruction: {

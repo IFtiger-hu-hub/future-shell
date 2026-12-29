@@ -3,6 +3,7 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "../shared"
 
 // Listens to com.canonical.Unity.LauncherEntry Update signals on the session
 // D-Bus so apps like Telegram, Discord, Chrome, or Dolphin can show unread
@@ -113,9 +114,18 @@ Singleton {
         return !!(rec && rec.urgent);
     }
 
+    // Primary zero-process path: native D-Bus signal forwarded by resident shell-helper.py
+    Connections {
+        target: ShellBridge
+        function onLauncherBadgeReceived(uri, props) {
+            root.applyUpdate(uri, props);
+        }
+    }
+
+    // Fallback dbus-monitor process only when resident shell-helper is unavailable
     Process {
         id: monitor
-        running: true
+        running: !ShellBridge.helperReady
         command: [
             "python3", "-c", root.pdeathExec,
             "dbus-monitor", "--session",

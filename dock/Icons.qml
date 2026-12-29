@@ -34,11 +34,26 @@ Singleton {
     function themed(name) {
         if (!name)
             return "";
-        const value = String(name);
+        let value = String(name).trim();
+        if (!value)
+            return "";
+        if (value.startsWith("image:"))
+            return value;
+        if (value.startsWith("file://")) {
+            const local = value.slice(7);
+            if (local.startsWith("/"))
+                return value;
+            value = local;
+        } else if (value.startsWith("file:")) {
+            const rest = value.slice(5);
+            if (rest.startsWith("/"))
+                return "file://" + rest;
+            value = rest;
+        }
+        if (!value)
+            return "";
         if (value.startsWith("/"))
             return "file://" + value;
-        if (value.startsWith("file:") || value.startsWith("image:"))
-            return value;
         const c = ensureCacheFresh();
         if (Object.prototype.hasOwnProperty.call(c.themed, value))
             return c.themed[value];

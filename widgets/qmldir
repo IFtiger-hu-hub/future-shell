@@ -1,0 +1,7 @@
+singleton SystemMonitorService 1.0 SystemMonitorService.qml
+singleton DesktopWidgetManager 1.0 DesktopWidgetManager.qml
+DesktopWidgetCard 1.0 DesktopWidgetCard.qml
+DesktopWidgetsLayer 1.0 DesktopWidgetsLayer.qml
+WidgetStorePopup 1.0 WidgetStorePopup.qml
+BentoCard 1.0 BentoCard.qml
+BentoPillButton 1.0 BentoPillButton.qml

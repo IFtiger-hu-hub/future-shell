@@ -65,7 +65,6 @@ Rectangle {
             font.family: Theme.uiFont
             font.pixelSize: btn.compact ? 12 : 13
             font.weight: Font.Medium
-            font.hintingPreference: Font.PreferNoHinting
             renderType: Text.QtRendering
         }
     }

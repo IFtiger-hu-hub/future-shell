@@ -76,11 +76,12 @@ PanelWindow {
         }
     }
 
+    readonly property bool widgetSticky: !!(dockView && dockView.widgetOpen && dockView.widgetPinned)
     readonly property bool modalOverlay: !!(dockView && (
         dockView.settingsHere
         || dockView.menuOpen
         || dockView.launcherOpen
-        || dockView.widgetOpen
+        || (dockView.widgetOpen && !dockView.widgetPinned)
         || (dockView.folderOpen && dockView.folderPinned)
         || (dockView.groupOpen && dockView.groupPinned)
         || (dockView.previewOpen && dockView.previewPinned)
@@ -98,12 +99,13 @@ PanelWindow {
     function syncKbFocus() {
         const next = wantLauncherFocus
             ? WlrKeyboardFocus.Exclusive
-            : (modalOverlay ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None);
+            : ((modalOverlay || widgetSticky) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None);
         if (kbFocusMode !== next)
             kbFocusMode = next;
     }
 
     onWantLauncherFocusChanged: syncKbFocus()
+    onWidgetStickyChanged: syncKbFocus()
     onModalOverlayChanged: {
         syncKbFocus();
         if (modalOverlay) {
@@ -189,6 +191,14 @@ PanelWindow {
             mergeRect(dockSubMenu.visualBounds);
         if (surface.activePopMenu && surface.activePopMenu.shown)
             mergeRect(surface.activePopMenu.visualBounds);
+        if (inputHost === popupHost && popupHost.popupResizable && res.width > 0 && res.height > 0) {
+            const pad = 6;
+            const x0 = Math.max(0, res.x - pad);
+            const y0 = Math.max(0, res.y - pad);
+            const x1 = Math.min(overlay.width, res.x + res.width + pad);
+            const y1 = Math.min(overlay.height, res.y + res.height + pad);
+            res = Qt.rect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+        }
         if (res.width <= 0 || res.height <= 0)
             return Qt.rect(0, 0, 1, 1);
         return res;
@@ -240,7 +250,7 @@ PanelWindow {
                 && (Date.now() - overlay.dockView.lastWheelSwitchMs) < 600;
             if (activeFocus)
                 hadSurfaceFocus = true;
-            else if (overlay.modalOverlay && hadSurfaceFocus && graceExpired && !popupHost.animating && overlay.dockView
+            else if (overlay.modalOverlay && hadSurfaceFocus && graceExpired && !popupHost.animating && !popupHost.resizing && overlay.dockView
                     && !overlay.dockView.overIcons && !overlay.dockView.overPreview
                     && !overlay.dockView.overFolder && !overlay.dockView.overGroup
                     && !overlay.dockView.overWidget && !recentWheelPreview
@@ -258,13 +268,17 @@ PanelWindow {
             function onActiveWindowSwitched() {
                 const recentWheelPreview = overlay.activeKind === "preview" && overlay.dockView
                     && (Date.now() - overlay.dockView.lastWheelSwitchMs) < 600;
-                if (overlay.modalOverlay && surface.graceExpired && !popupHost.animating
+                if (!popupHost.animating && !popupHost.resizing
                         && Tasks.hasAnyActiveWindow() && overlay.dockView
                         && !overlay.dockView.overIcons && !overlay.dockView.overPreview
                         && !overlay.dockView.overFolder && !overlay.dockView.overGroup
                         && !overlay.dockView.overWidget && !recentWheelPreview
-                        && (Date.now() - overlay.dockView.lastPopupSwitchMs) > 450)
-                    overlay.dockView.dismissPopups();
+                        && (Date.now() - overlay.dockView.lastPopupSwitchMs) > 450) {
+                    if (overlay.modalOverlay && surface.graceExpired)
+                        overlay.dockView.dismissPopups();
+                    else if (overlay.dockView.hasHoverPopup)
+                        overlay.dockView.dismissPopups();
+                }
             }
         }
 
@@ -284,10 +298,13 @@ PanelWindow {
             enabled: visible
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onPressed: mouse => {
+                if (popupHost.resizing)
+                    return;
                 const vb = popupHost.visualBounds;
+                const pad = popupHost.popupResizable ? 10 : 0;
                 const inPopup = vb.width > 0 && vb.height > 0
-                    && mouse.x >= vb.x && mouse.x <= (vb.x + vb.width)
-                    && mouse.y >= vb.y && mouse.y <= (vb.y + vb.height);
+                    && mouse.x >= (vb.x - pad) && mouse.x <= (vb.x + vb.width + pad)
+                    && mouse.y >= (vb.y - pad) && mouse.y <= (vb.y + vb.height + pad);
                 const sb = dockSubMenu.shown ? dockSubMenu.visualBounds : Qt.rect(0, 0, 0, 0);
                 const inSub = sb.width > 0 && sb.height > 0
                     && mouse.x >= sb.x && mouse.x <= (sb.x + sb.width)
@@ -369,12 +386,16 @@ PanelWindow {
             dockView: overlay.dockView
             open: overlay.activeKind !== ""
             prewarm: false
-            idleUnloadMs: 12000
+            // Unload heavy settings (8 FBOs) & app launcher trees immediately after close animation settles
+            idleUnloadMs: (overlay.latchedKind === "settings" || overlay.latchedKind === "launcher") ? 350 : 2500
             positionFromHost: true
             onKeepAliveChanged: {
                 if (!keepAlive && !alive && overlay.activeKind === "") {
+                    const shouldGc = overlay.latchedKind !== "" && overlay.latchedKind !== "menu";
                     overlay.latchedKind = "";
                     overlay.latchedWidgetId = "";
+                    if (shouldGc)
+                        Qt.callLater(() => gc());
                 }
             }
             anchorItem: {
@@ -437,8 +458,8 @@ PanelWindow {
                 switch (overlay.effectiveKind) {
                 case "settings":
                 case "launcher": return 24;
-                case "group":
-                case "widget": return 22;
+                case "group": return 22;
+                case "widget": return 26;
                 case "folder": return 20;
                 case "preview": return 18;
                 case "menu": return 16;

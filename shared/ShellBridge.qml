@@ -20,6 +20,18 @@ Singleton {
     signal raiseAppRequested(string appId, string title)
     signal surfacePreempted(string prevOwner, string prevId, string newOwner, string newId)
     signal surfaceReleased(string owner, string id)
+    signal helperSendRequested(string jsonLine)
+    signal launcherBadgeReceived(string uri, var props)
+    signal sysMonitorReceived(var payload)
+    signal stocksQuoteReceived(var payload)
+    signal activityLinkingChanged()
+
+    function sendHelperCommand(cmdObj) {
+        if (!helperReady || !cmdObj)
+            return false;
+        helperSendRequested(JSON.stringify(cmdObj));
+        return true;
+    }
 
     function claimSurface(owner, id, screenName) {
         const nextOwner = String(owner || "").trim();

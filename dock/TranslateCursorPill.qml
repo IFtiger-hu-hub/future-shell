@@ -35,22 +35,60 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
 
+    mask: Region {
+        x: win.shouldShow ? Math.max(0, Math.round(pill.x)) : 0
+        y: win.shouldShow ? Math.max(0, Math.round(pill.y)) : 0
+        width: win.shouldShow ? Math.max(1, Math.round(pill.width)) : 1
+        height: win.shouldShow ? Math.max(1, Math.round(pill.height)) : 1
+    }
+
+    readonly property bool pillHovered: pillHover.hovered
+
+    onPillHoveredChanged: {
+        if (!win.shouldShow)
+            return;
+        if (pillHovered) {
+            autoHideTimer.stop();
+        } else {
+            autoHideTimer.interval = 2400;
+            autoHideTimer.restart();
+        }
+    }
+
     Timer {
         id: autoHideTimer
-        interval: 6000
+        interval: 5500
         repeat: false
-        onTriggered: TranslateService.hasPendingSelection = false
+        onTriggered: {
+            if (!win.pillHovered)
+                TranslateService.hasPendingSelection = false;
+        }
     }
 
     onShouldShowChanged: {
-        if (shouldShow)
-            autoHideTimer.restart();
-        else
+        if (shouldShow) {
+            if (!pillHovered) {
+                autoHideTimer.interval = 5500;
+                autoHideTimer.restart();
+            }
+        } else {
             autoHideTimer.stop();
+        }
+    }
+
+    Connections {
+        target: TranslateService
+        function onSelectionTextChanged() {
+            if (win.shouldShow && !win.pillHovered) {
+                autoHideTimer.interval = 5500;
+                autoHideTimer.restart();
+            }
+        }
     }
 
     Rectangle {
         id: pill
+        HoverHandler { id: pillHover }
         anchors.centerIn: parent
         width: row.implicitWidth + 20
         height: 36
@@ -82,7 +120,6 @@ PanelWindow {
                     font.family: Theme.symbolFont
                     font.pixelSize: 14
                     color: "#FFFFFF"
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
             }
@@ -94,7 +131,6 @@ PanelWindow {
                 font.family: Theme.uiFont
                 font.pixelSize: 12
                 font.weight: Font.DemiBold
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
 
@@ -111,7 +147,6 @@ PanelWindow {
                     font.family: Theme.symbolFont
                     font.pixelSize: 14
                     color: Theme.textMuted
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
 

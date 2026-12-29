@@ -3,6 +3,7 @@ pragma Singleton
 import Quickshell
 import Quickshell.Io
 import QtQuick
+import "../shared"
 
 // Kickoff favourites. Plasma 6 keeps the live list in the KActivities
 // database once favoritesPortedToKAstats is set; appletsrc is only the fallback.
@@ -144,9 +145,17 @@ Singleton {
         + "ctypes.CDLL('libc.so.6').prctl(1, signal.SIGTERM)\n"
         + "os.execvp(sys.argv[1], sys.argv[1:])\n"
 
+    Connections {
+        target: ShellBridge
+        function onActivityLinkingChanged() {
+            if (!Config.pinsCustom)
+                root.reloadKastats();
+        }
+    }
+
     Process {
         id: linkMonitor
-        running: true
+        running: !ShellBridge.helperReady && !Config.pinsCustom
         command: ["python3", "-c", root.pdeathExec, "gdbus", "monitor", "--session", "--dest", "org.kde.ActivityManager", "--object-path", "/ActivityManager/Resources/Linking"]
         stdout: SplitParser {
             onRead: line => {

@@ -237,7 +237,6 @@ PopoverPlate {
                 color: Theme.textMuted
                 font.family: Theme.uiFont
                 font.pixelSize: 11
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
             HoverHandler {
@@ -389,7 +388,6 @@ PopoverPlate {
                 maximumLineCount: 2
                 elide: Text.ElideRight
                 lineHeight: 1.05
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
 

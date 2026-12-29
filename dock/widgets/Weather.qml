@@ -18,83 +18,73 @@ Item {
     property bool popupOpen: false
 
     readonly property var meta: WidgetService.currentMeta
-    readonly property string tempText: WidgetService.weatherReady ? (WidgetService.currentTemp + "°") : "--°"
-    readonly property string subText: {
-        if (!WidgetService.weatherReady)
-            return WidgetService.weatherLoading ? "更新中" : "点击刷新";
-        if (spanUnits >= 3)
-            return WidgetService.cityName + " · " + meta.label + " " + WidgetService.todayMax + "°/" + WidgetService.todayMin + "°";
-        return meta.label + " " + WidgetService.todayMax + "°/" + WidgetService.todayMin + "°";
-    }
+    readonly property string tempText: WidgetService.weatherReady ? (Math.round(WidgetService.currentTemp) + "°") : "--°"
+    readonly property string rangeText: WidgetService.weatherReady
+        ? (Math.round(WidgetService.todayMin) + "°/" + Math.round(WidgetService.todayMax) + "°")
+        : (WidgetService.weatherLoading ? "更新中" : "刷新")
 
-    // 1. Horizontal 2x1 / 3x1 layout
+    // 1. Horizontal 2x1 / 3x1: Open crisp weather glyph + bold hero temp + clean right meta (zero boxy container)
     Row {
         visible: !root.vertical && root.spanUnits >= 2
-        anchors.fill: parent
-        anchors.leftMargin: Math.max(8, Math.round(root.iconUnit * 0.16))
-        anchors.rightMargin: Math.max(8, Math.round(root.iconUnit * 0.14))
+        anchors.centerIn: parent
         spacing: Math.max(6, Math.round(root.iconUnit * 0.14))
 
         Rectangle {
-            readonly property int iconBox: Math.max(26, Math.round(root.iconUnit * 0.68))
-            width: iconBox
-            height: iconBox
-            radius: Math.round(iconBox * 0.34)
             anchors.verticalCenter: parent.verticalCenter
-            color: Qt.rgba(Qt.color(root.meta.tint).r, Qt.color(root.meta.tint).g, Qt.color(root.meta.tint).b, Theme.glassLight ? 0.12 : 0.18)
+            width: Math.max(26, Math.round(root.iconUnit * 0.56))
+            height: width
+            radius: width * 0.5
+            color: Theme.m3primaryContainer
 
             Text {
                 anchors.centerIn: parent
                 text: root.meta.icon
                 font.family: Theme.symbolFont
-                font.pixelSize: Math.max(17, Math.round(root.iconUnit * 0.44))
+                font.pixelSize: Math.max(16, Math.round(root.iconUnit * 0.36))
                 font.variableAxes: ({ "FILL": 1.0, "wght": 500, "GRAD": 0, "opsz": 24 })
                 color: root.meta.tint
                 renderType: Text.QtRendering
             }
         }
 
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.tempText
+            color: Theme.text
+            font.family: Theme.uiFont
+            font.features: ({ "tnum": 1 })
+            font.pixelSize: Math.max(15, Math.round(root.iconUnit * 0.42))
+            font.weight: Font.Bold
+            lineHeight: 0.92
+            renderType: Text.QtRendering
+        }
+
         Column {
             anchors.verticalCenter: parent.verticalCenter
-            spacing: 1
-            width: Math.max(36, parent.width - Math.max(26, Math.round(root.iconUnit * 0.68)) - parent.spacing)
+            spacing: 0
 
-            Row {
-                width: parent.width
-                spacing: 4
-                Text {
-                    id: tempLabel
-                    text: root.tempText
-                    color: Theme.text
-                    font.family: WidgetService.monoFont
-                    font.features: ({ "tnum": 1 })
-                    font.pixelSize: Math.max(13, Math.round(root.iconUnit * 0.36))
-                    font.weight: Font.Bold
-                    lineHeight: 0.96
-                    renderType: Text.QtRendering
-                }
-                Text {
-                    visible: root.spanUnits >= 3 && WidgetService.weatherReady
-                    anchors.baseline: tempLabel.baseline
-                    text: WidgetService.cityName
-                    color: Theme.textMuted
-                    font.family: Theme.uiFont
-                    font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.22))
-                    font.weight: Font.Medium
-                    elide: Text.ElideRight
-                    width: Math.max(20, parent.width - tempLabel.implicitWidth - 4)
-                    renderType: Text.QtRendering
-                }
+            Text {
+                text: WidgetService.weatherReady
+                    ? (root.spanUnits >= 3 ? (WidgetService.cityName + " · " + root.meta.label) : root.meta.label)
+                    : "天气"
+                color: Theme.text
+                font.family: Theme.uiFont
+                font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.21))
+                font.weight: Font.DemiBold
+                lineHeight: 1.05
+                elide: Text.ElideRight
+                maximumLineCount: 1
+                renderType: Text.QtRendering
             }
 
             Text {
-                width: parent.width
-                text: root.subText
+                text: root.rangeText
                 color: Theme.textMuted
                 font.family: Theme.uiFont
-                font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.205))
+                font.features: ({ "tnum": 1 })
+                font.pixelSize: Math.max(8, Math.round(root.iconUnit * 0.19))
                 font.weight: Font.Medium
-                elide: Text.ElideRight
+                lineHeight: 1.05
                 renderType: Text.QtRendering
             }
         }
@@ -111,7 +101,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.meta.icon
             font.family: Theme.symbolFont
-            font.pixelSize: Math.max(18, Math.round(root.iconUnit * 0.50))
+            font.pixelSize: Math.max(18, Math.round(root.iconUnit * 0.48))
             font.variableAxes: ({ "FILL": 1.0, "wght": 500, "GRAD": 0, "opsz": 24 })
             color: root.meta.tint
             renderType: Text.QtRendering
@@ -121,9 +111,9 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.tempText
             color: Theme.text
-            font.family: WidgetService.monoFont
+            font.family: Theme.uiFont
             font.features: ({ "tnum": 1 })
-            font.pixelSize: Math.max(12, Math.round(root.iconUnit * 0.35))
+            font.pixelSize: Math.max(13, Math.round(root.iconUnit * 0.36))
             font.weight: Font.Bold
             lineHeight: 0.95
             renderType: Text.QtRendering
@@ -135,20 +125,8 @@ Item {
             text: WidgetService.weatherReady ? root.meta.label : "天气"
             color: Theme.textMuted
             font.family: Theme.uiFont
-            font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.21))
+            font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.20))
             font.weight: Font.Medium
-            elide: Text.ElideRight
-            renderType: Text.QtRendering
-        }
-
-        Text {
-            visible: WidgetService.weatherReady
-            width: parent.width
-            horizontalAlignment: Text.AlignHCenter
-            text: WidgetService.todayMax + "°/" + WidgetService.todayMin + "°"
-            color: Theme.textMuted
-            font.family: WidgetService.monoFont
-            font.pixelSize: Math.max(8, Math.round(root.iconUnit * 0.19))
             elide: Text.ElideRight
             renderType: Text.QtRendering
         }
@@ -173,7 +151,7 @@ Item {
             anchors.horizontalCenter: parent.horizontalCenter
             text: root.tempText
             color: Theme.text
-            font.family: WidgetService.monoFont
+            font.family: Theme.uiFont
             font.pixelSize: Math.max(9, Math.round(root.iconUnit * 0.26))
             font.weight: Font.Bold
             renderType: Text.QtRendering

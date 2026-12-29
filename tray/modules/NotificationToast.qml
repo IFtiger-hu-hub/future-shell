@@ -18,13 +18,15 @@ Variants {
 
         anchors {
             top: true
+            bottom: true
             right: true
         }
 
-        // Reach physical top-right bezel (margins: 0) with generous internal shadow canvas
-        // so RectangularShadow never gets hard-clipped into a gray box on any side.
+        // Span full vertical height with tight per-card Region masks so Wayland
+        // never clips newly arriving 2nd/3rd toasts due to dynamic surface resizing.
         margins {
             top: 0
+            bottom: 0
             right: 0
         }
 
@@ -61,12 +63,13 @@ Variants {
         )
         readonly property int headerH: stackExpanded ? (expandedBar.height + ThemeState.sc(10)) : 0
         readonly property int listNaturalH: toastCol.implicitHeight
-        readonly property int viewportH: stackExpanded
-            ? Math.min(Math.max(ThemeState.sc(120), maxContentH - headerH), listNaturalH)
-            : listNaturalH
+        readonly property int viewportH: Math.min(
+            Math.max(ThemeState.sc(120), maxContentH - headerH),
+            listNaturalH
+        )
 
         implicitWidth: leftShadowPad + cardWidth + rightVisualGap
-        implicitHeight: topVisualGap + headerH + viewportH + bottomShadowPad
+        implicitHeight: screen ? screen.height : 800
 
         WlrLayershell.namespace: "notification"
         WlrLayershell.layer: WlrLayer.Overlay
@@ -117,7 +120,7 @@ Variants {
                 height: (!toastWin.stackExpanded && slot) ? Math.round(slot.height) : 0
             }
             Region {
-                x: 0; y: 0; width: 0; height: 0
+                x: 0; y: 0; width: 1; height: 1
             }
         }
 

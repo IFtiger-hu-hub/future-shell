@@ -6,6 +6,7 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import "../theme"
 import "../components"
+import "../../widgets" as WidgetsMod
 
 Item {
     id: menuRoot
@@ -155,6 +156,15 @@ Item {
                                                 const id = actItem.modelData.id || "";
                                                 if (id === "open-settings") {
                                                     ThemeState.togglePopup("settings", menuRoot.screenName);
+                                                    return;
+                                                }
+                                                if (id === "open-widgetstore") {
+                                                    ThemeState.openBarPopup("widgetstore", menuRoot.screenName);
+                                                    return;
+                                                }
+                                                if (id === "toggle-widget-edit") {
+                                                    WidgetsMod.DesktopWidgetManager.editMode = !WidgetsMod.DesktopWidgetManager.editMode;
+                                                    ThemeState.closePopups();
                                                     return;
                                                 }
                                                 if (id === "reset-offset")

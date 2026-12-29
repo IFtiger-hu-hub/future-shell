@@ -220,6 +220,7 @@ Item {
                     height: 18
                     anchors.verticalCenter: parent.verticalCenter
                     source: root.iconSource
+                    sourceSize: Qt.size(36, 36)
                     fillMode: Image.PreserveAspectFit
                     smooth: true
                     mipmap: false
@@ -235,7 +236,6 @@ Item {
                     font.pixelSize: 13
                     font.weight: Font.DemiBold
                     elide: Text.ElideRight
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
 
@@ -257,7 +257,6 @@ Item {
                         font.family: Theme.uiFont
                         font.pixelSize: 11
                         font.weight: Font.Medium
-                        font.hintingPreference: Font.PreferNoHinting
                         renderType: Text.QtRendering
                     }
                 }
@@ -498,6 +497,8 @@ Item {
                                 width: Math.min(52, root.thumbW * 0.34)
                                 height: width
                                 source: root.iconSource
+                                sourceSize: Qt.size(96, 96)
+                                asynchronous: true
                                 fillMode: Image.PreserveAspectFit
                                 opacity: card.isMin ? 0.62 : 0.92
                                 smooth: true
@@ -535,7 +536,6 @@ Item {
                                     font.family: Theme.uiFont
                                     font.pixelSize: 10
                                     font.weight: Font.Medium
-                                    font.hintingPreference: Font.PreferNoHinting
                                     renderType: Text.QtRendering
                                 }
                             }
@@ -610,7 +610,6 @@ Item {
                                 font.weight: card.isActive ? Font.Medium : Font.Normal
                                 elide: Text.ElideMiddle
                                 horizontalAlignment: Text.AlignHCenter
-                                font.hintingPreference: Font.PreferNoHinting
                                 renderType: Text.QtRendering
                                 Behavior on color { ColorAnimation { duration: 120 } }
                             }

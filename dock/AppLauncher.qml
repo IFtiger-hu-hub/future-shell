@@ -12,8 +12,14 @@ PopoverPlate {
     readonly property int hostW: dockView && dockView.screen ? dockView.screen.width : 1280
     readonly property int hostH: dockView && dockView.screen ? dockView.screen.height : 800
     readonly property int sidebarW: 200
-    width: Math.min(hostW - 32, 900)
-    height: Math.max(420, Math.min(hostH - 140, 610))
+    readonly property int baseWidth: Math.min(hostW - 32, 900)
+    readonly property int baseHeight: Math.max(420, Math.min(hostH - 140, 610))
+    readonly property int minPopupWidth: 580
+    readonly property int minPopupHeight: 380
+    property real overrideWidth: 0
+    property real overrideHeight: 0
+    width: overrideWidth > 0 ? overrideWidth : baseWidth
+    height: overrideHeight > 0 ? overrideHeight : baseHeight
     radius: 24
 
     property string query: ""
@@ -374,7 +380,6 @@ PopoverPlate {
                 font.family: Theme.uiFont
                 font.pixelSize: 19
                 font.weight: Font.DemiBold
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
             Text {
@@ -382,7 +387,6 @@ PopoverPlate {
                 color: Theme.textMuted
                 font.family: Theme.uiFont
                 font.pixelSize: 11
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -465,7 +469,6 @@ PopoverPlate {
                         font.pixelSize: 11
                         font.weight: Font.DemiBold
                         font.letterSpacing: 0.5
-                        font.hintingPreference: Font.PreferNoHinting
                         renderType: Text.QtRendering
                     }
                 }
@@ -559,7 +562,6 @@ PopoverPlate {
                                 font.family: Theme.uiFont
                                 font.pixelSize: 12
                                 font.weight: Font.Medium
-                                font.hintingPreference: Font.PreferNoHinting
                                 renderType: Text.QtRendering
                             }
                         }
@@ -711,7 +713,6 @@ PopoverPlate {
                         font.family: Theme.uiFont
                         font.pixelSize: 11
                         font.weight: Font.Medium
-                        font.hintingPreference: Font.PreferNoHinting
                         renderType: Text.QtRendering
                     }
                 }
@@ -798,7 +799,6 @@ PopoverPlate {
                     font.family: Theme.uiFont
                     font.pixelSize: 14
                     font.weight: Font.DemiBold
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
                 Text {
@@ -807,7 +807,6 @@ PopoverPlate {
                     color: Theme.textMuted
                     font.family: Theme.uiFont
                     font.pixelSize: 12
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
             }
@@ -819,7 +818,6 @@ PopoverPlate {
                 color: Theme.textMuted
                 font.family: Theme.uiFont
                 font.pixelSize: 11
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -877,7 +875,6 @@ PopoverPlate {
                                     font.family: Theme.uiFont
                                     font.pixelSize: 12
                                     font.weight: Font.Medium
-                                    font.hintingPreference: Font.PreferNoHinting
                                     renderType: Text.QtRendering
                                 }
                             }
@@ -920,7 +917,6 @@ PopoverPlate {
                                 font.family: Theme.uiFont
                                 font.pixelSize: 12
                                 font.weight: Font.Medium
-                                font.hintingPreference: Font.PreferNoHinting
                                 renderType: Text.QtRendering
                             }
                         }
@@ -1024,7 +1020,6 @@ PopoverPlate {
                     font.family: Theme.uiFont
                     font.pixelSize: 14
                     font.weight: Font.Medium
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
                 Text {
@@ -1034,7 +1029,6 @@ PopoverPlate {
                     color: Theme.textMuted
                     font.family: Theme.uiFont
                     font.pixelSize: 12
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
             }
@@ -1072,7 +1066,6 @@ PopoverPlate {
                     font.family: Theme.uiFont
                     font.pixelSize: 12
                     font.weight: Font.Medium
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
             }
@@ -1122,7 +1115,6 @@ PopoverPlate {
             font.family: Theme.uiFont
             font.pixelSize: 13
             font.weight: ni.current ? Font.DemiBold : Font.Normal
-            font.hintingPreference: Font.PreferNoHinting
             renderType: Text.QtRendering
         }
         Text {
@@ -1134,7 +1126,6 @@ PopoverPlate {
             font.family: Theme.uiFont
             font.pixelSize: 11
             font.weight: Font.Medium
-            font.hintingPreference: Font.PreferNoHinting
             renderType: Text.QtRendering
         }
         HoverHandler {
@@ -1180,7 +1171,6 @@ PopoverPlate {
                 font.family: Theme.uiFont
                 font.pixelSize: 10
                 font.weight: Font.Medium
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -1190,7 +1180,6 @@ PopoverPlate {
             color: Theme.textMuted
             font.family: Theme.uiFont
             font.pixelSize: 11
-            font.hintingPreference: Font.PreferNoHinting
             renderType: Text.QtRendering
         }
     }
@@ -1205,7 +1194,7 @@ PopoverPlate {
         fillMode: Image.PreserveAspectFit
         smooth: true
         mipmap: false
-        cache: true
+        cache: false
         asynchronous: true
         sourceSize: Qt.size(96, 96)
         onStatusChanged: {
@@ -1305,7 +1294,6 @@ PopoverPlate {
             maximumLineCount: 2
             elide: Text.ElideRight
             lineHeight: 1.1
-            font.hintingPreference: Font.PreferNoHinting
             renderType: Text.QtRendering
         }
 
@@ -1416,7 +1404,6 @@ PopoverPlate {
                 font.family: Theme.uiFont
                 font.pixelSize: 13
                 font.weight: Font.Medium
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
             Text {
@@ -1426,7 +1413,6 @@ PopoverPlate {
                 color: Theme.textMuted
                 font.family: Theme.uiFont
                 font.pixelSize: 11
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -1455,7 +1441,6 @@ PopoverPlate {
                     font.family: Theme.uiFont
                     font.pixelSize: 10
                     font.weight: Font.Medium
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
             }

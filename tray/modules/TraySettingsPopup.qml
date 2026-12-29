@@ -156,12 +156,34 @@ Item {
                                     onPicked: right => ThemeState.setSetting("mode", right ? "dark" : "light")
                                 }
 
-                                Md3SegPill {
+                                Item {
                                     Layout.fillWidth: true
-                                    leftLabel: "毛玻璃"
-                                    rightLabel: "纯Tonal"
-                                    isRight: !ThemeState.useBlur
-                                    onPicked: right => ThemeState.setSetting("surfaceStyle", right ? "tonal" : "glass")
+                                    height: ThemeState.sc(32)
+
+                                    Rectangle {
+                                        anchors.fill: parent
+                                        radius: height / 2
+                                        color: ThemeState.m3tertiaryContainer
+                                    }
+
+                                    RowLayout {
+                                        anchors.centerIn: parent
+                                        spacing: ThemeState.sc(5)
+                                        Md3Icon { name: "widgets"; size: ThemeState.sc(15); fill: 1.0; color: ThemeState.m3onTertiaryContainer }
+                                        Text {
+                                            text: "小组件商店"
+                                            font.family: ThemeState.uiFont
+                                            font.pixelSize: ThemeState.sf(11)
+                                            font.weight: Font.Bold
+                                            color: ThemeState.m3onTertiaryContainer
+                                        }
+                                    }
+
+                                    Md3StateLayer {
+                                        radius: height / 2
+                                        stateColor: ThemeState.m3onTertiaryContainer
+                                        onClicked: ThemeState.openPopupPreservingAnchor("widgetstore", stRoot.screenName)
+                                    }
                                 }
                             }
 
@@ -261,19 +283,19 @@ Item {
                                 spacing: ThemeState.sc(7)
 
                                 Repeater {
-                                    model: ["#1A73E8", "#6750A4", "#2E6B55", "#9C4146", "#B26B00"]
+                                    model: ThemeState.presetSeeds
                                     delegate: Item {
-                                        required property string modelData
-                                        readonly property bool selected: ThemeState.seedHex.toUpperCase() === modelData
+                                        required property var modelData
+                                        readonly property bool selected: ThemeState.seedHex.toUpperCase() === modelData.hex.toUpperCase()
                                         width: ThemeState.sc(24)
                                         height: ThemeState.sc(24)
 
                                         Rectangle {
                                             anchors.fill: parent
                                             radius: width / 2
-                                            color: modelData
-                                            border.width: selected ? 2.5 : 1
-                                            border.color: selected ? ThemeState.m3onSurface : ThemeState.glassBorder
+                                            color: modelData.hex
+                                            border.width: selected ? 2.5 : 0
+                                            border.color: ThemeState.m3onSurface
 
                                             Md3Icon {
                                                 visible: selected
@@ -288,7 +310,7 @@ Item {
                                         Md3StateLayer {
                                             radius: width / 2
                                             stateColor: "#FFFFFF"
-                                            onClicked: ThemeState.setSetting("seedHex", modelData)
+                                            onClicked: ThemeState.setSetting("seedHex", modelData.hex)
                                         }
                                     }
                                 }

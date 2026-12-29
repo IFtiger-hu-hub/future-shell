@@ -2,7 +2,7 @@
 
 Name:           future-shell
 Version:        %{?pkg_version}%{!?pkg_version:1.0.0}
-Release:        %{?pkg_release}%{!?pkg_release:40}%{?dist}
+Release:        %{?pkg_release}%{!?pkg_release:56}%{?dist}
 Summary:        Unified single-process Quickshell dockbar and MD3 desktop shell for KDE Plasma Wayland
 License:        MIT
 URL:            https://github.com/IFtiger-hu-hub/future-shell
@@ -61,6 +61,8 @@ install -d -m 0755 %{buildroot}%{_datadir}/future-shell/tray/services
 install -d -m 0755 %{buildroot}%{_datadir}/future-shell/tray/components
 install -d -m 0755 %{buildroot}%{_datadir}/future-shell/tray/modules
 install -d -m 0755 %{buildroot}%{_datadir}/future-shell/tray/assets/fonts
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/widgets
+install -d -m 0755 %{buildroot}%{_datadir}/future-shell/widgets/items
 install -d -m 0755 %{buildroot}%{_bindir}
 install -d -m 0755 %{buildroot}%{_userunitdir}
 install -d -m 0755 %{buildroot}%{_datadir}/applications
@@ -90,6 +92,17 @@ install -m 0644 tray/components/*.qml %{buildroot}%{_datadir}/future-shell/tray/
 install -m 0644 tray/modules/*.qml %{buildroot}%{_datadir}/future-shell/tray/modules/
 if compgen -G "tray/assets/fonts/*.ttf" >/dev/null; then
     install -m 0644 tray/assets/fonts/*.ttf %{buildroot}%{_datadir}/future-shell/tray/assets/fonts/
+fi
+if [ -f "scripts/subset-icon-font.py" ] && [ -f "tray/assets/fonts/MaterialSymbolsRounded.ttf" ]; then
+    /usr/bin/python3 scripts/subset-icon-font.py . \
+        "tray/assets/fonts/MaterialSymbolsRounded.ttf" \
+        "%{buildroot}%{_datadir}/future-shell/tray/assets/fonts/MaterialSymbolsRounded.ttf" \
+        || install -m 0644 tray/assets/fonts/MaterialSymbolsRounded.ttf "%{buildroot}%{_datadir}/future-shell/tray/assets/fonts/MaterialSymbolsRounded.ttf"
+fi
+
+install -m 0644 widgets/qmldir widgets/*.qml %{buildroot}%{_datadir}/future-shell/widgets/
+if compgen -G "widgets/items/*.qml" >/dev/null; then
+    install -m 0644 widgets/items/*.qml %{buildroot}%{_datadir}/future-shell/widgets/items/
 fi
 
 install -m 0755 packaging/future-shell %{buildroot}%{_bindir}/future-shell
@@ -164,6 +177,80 @@ fi
 %{_datadir}/icons/hicolor/scalable/apps/future-shell.svg
 
 %changelog
+* Mon Dec 28 2026 Future Shell Maintainers - 1.0.0-56
+- Allow screen brightness to be adjusted down to 0% (removing the hardcoded 5% minimum floor across `SystemServices`, `shell-helper.py`, `TrayBar` wheel OSD, `BrightnessPopup` / `QuickSettingsPopup`, and `ControlSlidersWidget`).
+
+* Mon Dec 28 2026 Future Shell Maintainers - 1.0.0-55
+- Fix TrayBar (and Dockbar on runtime resize/edge switch) floating ~14px away from the right/bottom screen bezel under `//@ pragma RenderControl` (`dux-qt-runtime`):
+  * Under `RenderControl`, mutating `implicitWidth`/`implicitHeight` on an already-mapped `PanelWindow` (e.g. `barStripSpan` growing `112 -> 126` when `tray.json` loads `uiScale: 1.2`) resized the KWin Wayland surface without updating `QQuickWindow.width` / `contentItem.width`, shifting `plate` and the hidden `hotEdge` mask inward by 14px.
+  * Stabilize `TrayBar.barStripSpan` to a constant `>= 144` covering all `uiScale` values, delay initial map until `configReady && displayProbeReady`, and add a single-frame `_remapping` geometry resync guard to both `TrayBar.qml` and `Dock.qml` whenever `|width - implicitWidth| > 1` or `|height - implicitHeight| > 1`.
+
+* Mon Dec 28 2026 Future Shell Maintainers - 1.0.0-54
+- Fix floating "翻译选区" (`TranslateCursorPill`) appearing on startup/upgrade and vanishing on mouse hover:
+  * Skip the initial `wl-paste --primary --watch` startup buffer replay (`_seeded` guard in `TranslateService`) so pre-existing primary selection text no longer pops the capsule on service restart.
+  * Pause `TranslateCursorPill` `autoHideTimer` while hovered (`HoverHandler`) with a 2.4s post-leave delay and bind a tight `mask: Region` around the pill.
+- Fix occasional failure of TrayBar, Dockbar, and hover popovers (App Groups, Folders, Window Previews, Quick OSD) to auto-retract:
+  * Track immutable KWin Wayland `WinIdList` of the last active window in `SystemServices.shouldDodge` and `Tasks.shouldDodge` so `dodge-active` still auto-retracts both bars after `PopupOverlay` / `DockOverlay` releases `WlrKeyboardFocus`.
+  * Reschedule `Dock.hoverCloseTimer` instead of dropping close events inside the 420ms open-grace window, bind `dock.overIcons` declaratively to `clusterHover.hovered`, clear stale `hoverCandidate` references, make `TrayBar.trayScreenRect` purely static, and reset warm-cached `QuickOsdPopup` hover state on close.
+
+* Mon Dec 28 2026 Future Shell Maintainers - 1.0.0-53
+- Fix desktop widgets overflowing off-screen or slipping under always-visible TrayBar/Dockbar when output fractional scale, screen resolution, `globalScale`, or per-widget `scale` changes:
+  * Persist reference viewport dimensions (`refW`, `refH`) per desktop widget instance in `DesktopWidgetManager` and proportionally remap coordinates across output scale/geometry changes.
+  * Enforce unified safe-bounds clamping (accounting for always-visible TrayBar & Dockbar edge clearances and maximum per-screen effective scale) across `DesktopWidgetCard` rendering, drag/resize handlers (auto-shifting left/up when enlarging near right/bottom edges), and `DesktopWidgetsLayer` input hit `Region`s.
+
+* Fri Dec 25 2026 Future Shell Maintainers - 1.0.0-52
+- Post-warmup memory & zero-warning cleanup:
+  * Remove split `font.hintingPreference: Font.PreferNoHinting` overrides across `dock/` so `dock/`, `tray/`, and `widgets/` share identical `QFontEngineFT` (`FT_Face`) mappings and `QSGDistanceFieldGlyphCache` CJK glyph atlases instead of duplicating `msyh.ttf` mmaps.
+  * Fix `SettingsPanel.qml` `RowBase` `rbSlot` `height` binding loop on the Widgets page (`childrenRect.height` vs child `verticalCenter`).
+  * Normalize bare non-path `file:<iconName>` URLs (e.g. `file:wemeetapp` from TaskManager decoration roles) in `dock/Icons.qml` through `Quickshell.iconPath()` and bound `WindowPreview` icon `sourceSize`, eliminating `Cannot open: file:wemeetapp` warnings and restoring missing window preview icons.
+  * Shorten Dock non-menu popup idle unload delay (`8s -> 2.5s`) with post-unload GC and drop unused `jemalloc` `MALLOC_CONF` env var under glibc.
+
+* Fri Dec 25 2026 Future Shell Maintainers - 1.0.0-51
+- Phase 2 arena & popup memory reclamation optimization:
+  * Virtualize `WidgetStorePopup` desktop catalog (`Flickable + Grid + Repeater` -> `GridView` with `cacheBuffer: 0` and asynchronous preview `Loader`), instantiating only the 4-6 visible viewport cards instead of all 29 widget trees & `Canvas` backing buffers simultaneously, plus responsive 2+/3+ column reflow on wide popup resize.
+  * Disable persistent `QQuickPixmapStore` retention (`cache: false`) on transient popup/streaming images (`AppLauncher` icons, `ClipboardPopup` & `ClipboardQuickWidget` screenshots, `QuickSettingsPopup` & `MediaVinylWidget` album art) so decoded `QImage` / texture memory is released as soon as popups unload or tracks change.
+  * Pin `MALLOC_MMAP_THRESHOLD_=65536` and `MALLOC_TRIM_THRESHOLD_=65536` (and sync `QSG_TRANSIENT_IMAGES=1`) in `future-shell` and `future-shell.service` to disable glibc dynamic mmap-threshold inflation and return temporary >=64 KiB `Canvas` / `QImage` / staging buffers directly to the Linux kernel via `munmap()`.
+
+* Fri Dec 25 2026 Future Shell Maintainers - 1.0.0-50
+- Deep memory, power & process optimization suite (zero feature loss):
+  * Consolidate child processes (6 -> 3): merge Unity LauncherEntry D-Bus badge watcher, 3s `/proc` hardware telemetry (`SystemMonitorPoller`), and threaded stock quote fetcher (`StocksFetcher`) into resident `shell-helper.py` (-1,440 python3 forks/hr), drop production `inotifywait` on read-only `/usr/share`, and halve per-selection `wl-paste` spawns.
+  * Lazy-load `Pillow` + fast-path PNG header parser + `-O` bytecode mode in `shell-helper.py`.
+  * Add Beijing-time market-hours-aware stock polling (15s open / 10m closed) and `dodge-active` off-screen animation/telemetry gating for `SystemMonitor`, `Media`, and `Focus` Dock widgets.
+  * Enable `QSG_TRANSIENT_IMAGES=1`, drop duplicate `Wallpaper` CPU `QImage` cache & 1.25x oversampling, unmap idle empty-screen `DesktopWidgetsLayer`, immediately unload + GC heavy `SettingsPanel`/`AppLauncher`/`WidgetStore` trees after close, and auto-subset `MaterialSymbolsRounded.ttf` via `libharfbuzz-subset` at build time (15 MB -> ~238 KiB, 204 self-verified icons).
+
+* Fri Dec 25 2026 Future Shell Maintainers - 1.0.0-49
+- Add interactive edge & 4-corner drag-to-resize (`shared/PopupResizeOverlay.qml`) across Dock popups (`ClockPopup`, `WeatherPopup`, `CalendarPopup`, `StocksPopup`, `NotesPopup`, `TranslatePopup`, `SettingsPanel`, `AppLauncher`) and Tray popups (`Md3CellSplitHost` / `PopupOverlay`), with 1:1 zero-lag fluid meniscus tracking, responsive internal scaling/reflow, live `W × H` badge, double-click border reset, and per-popup persistence in `dock.json` & `tray.json`.
+
+* Fri Dec 25 2026 Future Shell Maintainers - 1.0.0-48
+- Fix Dock `Translate` widget rendering a sharp unrounded rectangle on primary text selection (QtQuick `clip: true` clips only to axis-aligned bounds, not `tileCard.radius`) by driving `hasCustomBg` + `customBgColor` directly on `WidgetHost`'s rounded `tileCard` with zero FBO mask overhead.
+
+* Fri Dec 25 2026 Future Shell Maintainers - 1.0.0-47
+- Add 9 Sapientaste-inspired Tactile Bento desktop widgets (`BentoWaterWidget`, `BentoFlipCalendarWidget`, `BentoBudgetReceiptWidget`, `BentoStickyNoteWidget`, `BentoHabitMatrixWidget`, `BentoRestockWidget`, `BentoRainForecastWidget`, `BentoWifiQrWidget`, `BentoTimelineWidget`) under the new `微拟物 Bento` category in `WidgetStorePopup` (29 desktop widgets total) while preserving all existing M3 Expressive widgets, backed by `BentoCard`, `BentoPillButton`, bit-exact zero-fork ISO QR encoder `shared/QrMatrix.js`, Open-Meteo hourly precipitation enrichment, and one-click Bento board showcase placement.
+
+* Fri Dec 25 2026 Future Shell Maintainers - 1.0.0-46
+- Upgrade clipboard system (`shell-helper.py`, `ClipboardPopup.qml`, `ClipboardQuickWidget.qml`) with automatic categorization (All / Pinned / Text / Link / Image / Code & Color), live search box, color swatch preview, one-click URL open, pin/favorite protection against clear, and `PR_SET_PDEATHSIG` cleanup to prevent orphan `wl-paste` processes.
+- Deepen desktop widget interactivity: direct keyboard todo creation & filtering (`TodoNotesWidget` + on-demand `WlrKeyboardFocus`), month navigation & lunar/holiday date inspection (`CalendarMonthWidget`), 3-tab daily/hourly/metrics switcher (`WeatherCardWidget`), MPRIS seekable wavy progress + wheel volume + multi-player switching (`MediaVinylWidget` / `MediaWaveWidget`), ±5m focus timer controls, power-profile cycling, dual-page CPU/storage monitor, and new `ControlSlidersWidget` (20 desktop widgets total).
+
+* Thu Dec 24 2026 Future Shell Maintainers - 1.0.0-45
+- Add per-widget drag-to-resize handle on `DesktopWidgetCard` (bottom-right handle, 75%~220% smooth vector scaling, live percentage badge, double-click reset to 100%) and global size presets (`标准` / `大` / `超大`) in `WidgetStorePopup` & `DesktopWidgetManager`.
+- Fix blank clipboard row fallback in `ClipboardQuickWidget`.
+
+* Thu Dec 24 2026 Future Shell Maintainers - 1.0.0-44
+- Add multi-monitor target screen selector (`投放屏幕`) in `WidgetStorePopup` with per-screen widget counts, per-screen add/remove, and non-destructive per-screen default layout reset in `DesktopWidgetManager`.
+
+* Thu Dec 24 2026 Future Shell Maintainers - 1.0.0-43
+- Fix distorted long-neck cell-split animation when opening Tray popups (`widgetstore`) from external callers (desktop widgets / settings / tray menu) by routing through `ThemeState.openBarPopup()` so `TrayBar` resolves the exact button anchor before opening.
+- Add 6 new Material 3 Expressive inline Dockbar widgets (`Media`, `Battery`, `SystemMonitor`, `QuickToggles`, `Water`, `Focus`, bringing Dock widgets to 12 total) with direct click interaction in `WidgetHost` and one-click management inside `WidgetStorePopup`.
+
+* Thu Dec 24 2026 Future Shell Maintainers - 1.0.0-42
+- Fix `DesktopWidgetsLayer` disappearing on KWin Wayland due to initial `0x0` empty `mask: Region` triggering `Qt::WindowTransparentForInput` window recreate by keeping a persistent `1x1` corner region.
+- Add "看桌面" quick button, auto showDesktop on "拖动布局", target-screen indicator, toast feedback in `WidgetStorePopup`, and subtle elevation shadow on `DesktopWidgetCard`.
+
+* Thu Dec 24 2026 Future Shell Maintainers - 1.0.0-41
+- Unify Dockbar, TrayBar, and inline Dock widgets to Material 3 Expressive Tonal design system with 7 preset seeds and shared organic shape/wave/segmented/ring primitives.
+- Add Material 3 Expressive Desktop Widgets canvas (`WlrLayer.Bottom`, multi-region hit mask), 19 desktop widgets across 6 categories, on-demand `SystemMonitorService`, and visual `WidgetStorePopup`.
+- Fix `NotificationToast` multi-toast clipping on Wayland by anchoring full screen height with tight per-card `Region` masks.
+
 * Tue Dec 22 2026 Future Shell Maintainers - 1.0.0-40
 - Switch runtime to `dux-qt-runtime` with `//@ pragma RenderControl` enabled (`Requires: dux-qt-runtime`, desktop `Exec=/usr/bin/dux-qt-runtime`).
 - Add Notes, Stocks, and Translate Dock widgets (with Primary Selection capsule) and `QuickOsdPopup`.

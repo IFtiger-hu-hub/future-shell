@@ -171,10 +171,8 @@ fi
 
 unset ELECTRON_RUN_AS_NODE ELECTRON_NO_ATTACH_CONSOLE
 export MALLOC_ARENA_MAX="${MALLOC_ARENA_MAX:-2}"
-export MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-131072}"
-if [[ -z "${MALLOC_CONF:-}" ]]; then
-    export MALLOC_CONF="narenas:2,dirty_decay_ms:1000,muzzy_decay_ms:0,background_thread:true"
-fi
+export MALLOC_MMAP_THRESHOLD_="${MALLOC_MMAP_THRESHOLD_:-65536}"
+export MALLOC_TRIM_THRESHOLD_="${MALLOC_TRIM_THRESHOLD_:-65536}"
 if [[ -z "${__EGL_VENDOR_LIBRARY_FILENAMES:-}" ]]; then
     _egl_vendors="/usr/share/glvnd/egl_vendor.d"
     if [[ -e "$_egl_vendors/10_nvidia.json" && -e "$_egl_vendors/50_mesa.json" ]]; then

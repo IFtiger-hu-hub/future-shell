@@ -2,7 +2,7 @@
 set -euo pipefail
 
 VERSION="1.0.0"
-RELEASE="40"
+RELEASE="56"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -40,6 +40,7 @@ mkdir -p "$BUILD_ROOT"/{BUILD,BUILDROOT,RPMS,SOURCES,SPECS,SRPMS}
 TARBALL="$BUILD_ROOT/SOURCES/future-shell-${VERSION}.tar.gz"
 tar -C "$ROOT" -czf "$TARBALL" \
     --exclude='./.git' \
+    --exclude='./.openidea' \
     --exclude='./dist' \
     --exclude='__pycache__' \
     --exclude='shared/shaders/build_meniscus_qsb.cpp' \

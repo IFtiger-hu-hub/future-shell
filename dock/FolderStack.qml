@@ -544,7 +544,6 @@ PopoverPlate {
                 font.family: Theme.uiFont
                 font.pixelSize: 14
                 font.weight: Font.DemiBold
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
             Text {
@@ -554,7 +553,6 @@ PopoverPlate {
                 color: Theme.textMuted
                 font.family: Theme.uiFont
                 font.pixelSize: 11
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -598,7 +596,6 @@ PopoverPlate {
                             font.family: Theme.uiFont
                             font.pixelSize: 11
                             font.weight: parent.active ? Font.DemiBold : Font.Normal
-                            font.hintingPreference: Font.PreferNoHinting
                             renderType: Text.QtRendering
                         }
                         HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -666,7 +663,6 @@ PopoverPlate {
                     color: Theme.textMuted
                     font.family: Theme.uiFont
                     font.pixelSize: 12
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
             }
@@ -913,7 +909,6 @@ PopoverPlate {
                     wrapMode: Text.WrapAnywhere
                     maximumLineCount: 2
                     elide: Text.ElideMiddle
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
 
@@ -1031,7 +1026,6 @@ PopoverPlate {
                     font.family: Theme.uiFont
                     font.pixelSize: 12
                     elide: Text.ElideMiddle
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
 
@@ -1044,7 +1038,6 @@ PopoverPlate {
                     color: Theme.textMuted
                     font.family: Theme.uiFont
                     font.pixelSize: 11
-                    font.hintingPreference: Font.PreferNoHinting
                     renderType: Text.QtRendering
                 }
 
@@ -1099,7 +1092,6 @@ PopoverPlate {
                 font.family: Theme.uiFont
                 font.pixelSize: 13
                 font.weight: Font.Medium
-                font.hintingPreference: Font.PreferNoHinting
                 renderType: Text.QtRendering
             }
         }
@@ -1169,7 +1161,6 @@ PopoverPlate {
                                 font.family: Theme.uiFont
                                 font.pixelSize: 11
                                 font.weight: last ? Font.DemiBold : Font.Normal
-                                font.hintingPreference: Font.PreferNoHinting
                                 renderType: Text.QtRendering
                             }
                             HoverHandler {
