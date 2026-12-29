@@ -182,12 +182,12 @@ Variants {
 
         Timer {
             id: showTimer
-            interval: ThemeState.barShowDelay
+            interval: Math.max(1, ThemeState.barShowDelay)
             onTriggered: if (barWin.wantShow) barWin.revealed = true
         }
         Timer {
             id: hideTimer
-            interval: ThemeState.barHideDelay
+            interval: Math.max(1, ThemeState.barHideDelay)
             onTriggered: if (!barWin.wantShow && !barWin.popupHold) barWin.revealed = false
         }
 

@@ -748,6 +748,158 @@ Item {
 
                             RowLayout {
                                 Layout.fillWidth: true
+                                spacing: ThemeState.sc(5)
+                                visible: ThemeState.barHideMode !== "always"
+
+                                RowLayout {
+                                    spacing: ThemeState.sc(4)
+                                    Md3Icon { name: "timer"; size: ThemeState.sc(15); color: ThemeState.m3primary }
+                                    Text {
+                                        text: "显示延迟"
+                                        font.family: ThemeState.uiFont
+                                        font.pixelSize: ThemeState.sf(11)
+                                        font.weight: Font.Medium
+                                        color: ThemeState.m3onSurface
+                                    }
+                                    Text {
+                                        text: ThemeState.barShowDelay <= 0 ? "即时" : (ThemeState.barShowDelay + "ms")
+                                        font.family: ThemeState.uiFont
+                                        font.pixelSize: ThemeState.sf(11)
+                                        font.weight: Font.DemiBold
+                                        color: ThemeState.m3primary
+                                    }
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Item {
+                                    Layout.preferredWidth: ThemeState.sc(26); Layout.preferredHeight: ThemeState.sc(26)
+                                    Rectangle { anchors.fill: parent; radius: ThemeState.sc(8); color: ThemeState.wellInCardBg }
+                                    Md3Icon { anchors.centerIn: parent; name: "remove"; size: ThemeState.sc(14); color: ThemeState.m3onSurface }
+                                    Md3StateLayer {
+                                        radius: ThemeState.sc(8); stateColor: ThemeState.m3onSurface
+                                        onClicked: ThemeState.setSetting("barShowDelay", Math.max(0, ThemeState.barShowDelay - 50))
+                                    }
+                                }
+
+                                Repeater {
+                                    model: [
+                                        { ms: 0, label: "即时" },
+                                        { ms: 150, label: "0.15s" },
+                                        { ms: 300, label: "0.3s" }
+                                    ]
+                                    delegate: Item {
+                                        required property var modelData
+                                        readonly property bool active: ThemeState.barShowDelay === modelData.ms
+                                        Layout.preferredWidth: ThemeState.sc(42); Layout.preferredHeight: ThemeState.sc(26)
+                                        Rectangle {
+                                            anchors.fill: parent; radius: ThemeState.sc(8)
+                                            color: active ? ThemeState.m3secondaryContainer : ThemeState.wellInCardBg
+                                        }
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            font.family: ThemeState.uiFont; font.pixelSize: ThemeState.sf(10)
+                                            font.weight: active ? Font.DemiBold : Font.Medium
+                                            color: active ? ThemeState.m3onSecondaryContainer : ThemeState.m3onSurface
+                                        }
+                                        Md3StateLayer {
+                                            radius: ThemeState.sc(8)
+                                            stateColor: active ? ThemeState.m3onSecondaryContainer : ThemeState.m3onSurface
+                                            onClicked: ThemeState.setSetting("barShowDelay", modelData.ms)
+                                        }
+                                    }
+                                }
+
+                                Item {
+                                    Layout.preferredWidth: ThemeState.sc(26); Layout.preferredHeight: ThemeState.sc(26)
+                                    Rectangle { anchors.fill: parent; radius: ThemeState.sc(8); color: ThemeState.wellInCardBg }
+                                    Md3Icon { anchors.centerIn: parent; name: "add"; size: ThemeState.sc(14); color: ThemeState.m3onSurface }
+                                    Md3StateLayer {
+                                        radius: ThemeState.sc(8); stateColor: ThemeState.m3onSurface
+                                        onClicked: ThemeState.setSetting("barShowDelay", Math.min(2000, ThemeState.barShowDelay + 50))
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: ThemeState.sc(5)
+                                visible: ThemeState.barHideMode !== "always"
+
+                                RowLayout {
+                                    spacing: ThemeState.sc(4)
+                                    Md3Icon { name: "schedule"; size: ThemeState.sc(15); color: ThemeState.m3primary }
+                                    Text {
+                                        text: "隐藏延迟"
+                                        font.family: ThemeState.uiFont
+                                        font.pixelSize: ThemeState.sf(11)
+                                        font.weight: Font.Medium
+                                        color: ThemeState.m3onSurface
+                                    }
+                                    Text {
+                                        text: ThemeState.barHideDelay <= 0 ? "即时" : (ThemeState.barHideDelay + "ms")
+                                        font.family: ThemeState.uiFont
+                                        font.pixelSize: ThemeState.sf(11)
+                                        font.weight: Font.DemiBold
+                                        color: ThemeState.m3primary
+                                    }
+                                }
+
+                                Item { Layout.fillWidth: true }
+
+                                Item {
+                                    Layout.preferredWidth: ThemeState.sc(26); Layout.preferredHeight: ThemeState.sc(26)
+                                    Rectangle { anchors.fill: parent; radius: ThemeState.sc(8); color: ThemeState.wellInCardBg }
+                                    Md3Icon { anchors.centerIn: parent; name: "remove"; size: ThemeState.sc(14); color: ThemeState.m3onSurface }
+                                    Md3StateLayer {
+                                        radius: ThemeState.sc(8); stateColor: ThemeState.m3onSurface
+                                        onClicked: ThemeState.setSetting("barHideDelay", Math.max(0, ThemeState.barHideDelay - 100))
+                                    }
+                                }
+
+                                Repeater {
+                                    model: [
+                                        { ms: 200, label: "0.2s" },
+                                        { ms: 500, label: "0.5s" },
+                                        { ms: 1000, label: "1.0s" }
+                                    ]
+                                    delegate: Item {
+                                        required property var modelData
+                                        readonly property bool active: Math.abs(ThemeState.barHideDelay - modelData.ms) <= 20
+                                        Layout.preferredWidth: ThemeState.sc(42); Layout.preferredHeight: ThemeState.sc(26)
+                                        Rectangle {
+                                            anchors.fill: parent; radius: ThemeState.sc(8)
+                                            color: active ? ThemeState.m3secondaryContainer : ThemeState.wellInCardBg
+                                        }
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            font.family: ThemeState.uiFont; font.pixelSize: ThemeState.sf(10)
+                                            font.weight: active ? Font.DemiBold : Font.Medium
+                                            color: active ? ThemeState.m3onSecondaryContainer : ThemeState.m3onSurface
+                                        }
+                                        Md3StateLayer {
+                                            radius: ThemeState.sc(8)
+                                            stateColor: active ? ThemeState.m3onSecondaryContainer : ThemeState.m3onSurface
+                                            onClicked: ThemeState.setSetting("barHideDelay", modelData.ms)
+                                        }
+                                    }
+                                }
+
+                                Item {
+                                    Layout.preferredWidth: ThemeState.sc(26); Layout.preferredHeight: ThemeState.sc(26)
+                                    Rectangle { anchors.fill: parent; radius: ThemeState.sc(8); color: ThemeState.wellInCardBg }
+                                    Md3Icon { anchors.centerIn: parent; name: "add"; size: ThemeState.sc(14); color: ThemeState.m3onSurface }
+                                    Md3StateLayer {
+                                        radius: ThemeState.sc(8); stateColor: ThemeState.m3onSurface
+                                        onClicked: ThemeState.setSetting("barHideDelay", Math.min(3000, ThemeState.barHideDelay + 100))
+                                    }
+                                }
+                            }
+
+                            RowLayout {
+                                Layout.fillWidth: true
                                 spacing: ThemeState.sc(8)
 
                                 Md3Icon { name: "block"; size: ThemeState.sc(15); color: ThemeState.m3primary }

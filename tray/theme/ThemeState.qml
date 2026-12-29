@@ -751,6 +751,10 @@ Singleton {
     function setSetting(key, value) {
         if (key === "morphFeel")
             value = (value === "honey" || value === "bouncy") ? value : "smooth";
+        else if (key === "barShowDelay")
+            value = Math.max(0, Math.min(2000, Math.round(Number(value) || 0)));
+        else if (key === "barHideDelay")
+            value = Math.max(0, Math.min(3000, Math.round(Number(value) || 0)));
         if (root[key] === value)
             return;
         root[key] = value;
@@ -806,6 +810,8 @@ Singleton {
             kdeWallpaperPath: root.kdeWallpaperPath,
             trayExpanded: root.trayExpanded,
             barHideMode: root.barHideMode,
+            barShowDelay: root.barShowDelay,
+            barHideDelay: root.barHideDelay,
             barFullscreenInhibit: root.barFullscreenInhibit,
             hideFullscreenWhitelist: root.hideFullscreenWhitelist,
             hideMaximizedWhitelist: root.hideMaximizedWhitelist,
@@ -861,6 +867,10 @@ Singleton {
                 trayExpanded = d.trayExpanded;
             if (["always", "auto", "dodge-active", "dodge-maximized", "dodge-windows"].indexOf(d.barHideMode) !== -1)
                 barHideMode = d.barHideMode;
+            if (typeof d.barShowDelay === "number" && isFinite(d.barShowDelay))
+                barShowDelay = Math.max(0, Math.min(2000, Math.round(d.barShowDelay)));
+            if (typeof d.barHideDelay === "number" && isFinite(d.barHideDelay))
+                barHideDelay = Math.max(0, Math.min(3000, Math.round(d.barHideDelay)));
             if (typeof d.barFullscreenInhibit === "boolean")
                 barFullscreenInhibit = d.barFullscreenInhibit;
             if (Array.isArray(d.hideFullscreenWhitelist))
